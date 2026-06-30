@@ -330,6 +330,8 @@
   .mini-btn:hover{border-color:var(--accent); color:var(--accent);}
   .mini-btn.danger:hover{border-color:#c75c5c; color:#c75c5c;}
 
+
+
   /* floating action bar */
   .floatbar{
     position:fixed;
@@ -396,17 +398,15 @@
       <div class="timeline-playhead" id="timelinePlayhead"></div>
     </div>
     <div class="timeline-labels">
-      <span id="tlStart">點選句子可拖曳/點擊時間軸跳轉，軸會跟著播放自動移動</span>
       <span id="tlZoom"></span>
     </div>
 
     <div class="help">
       <h3>使用說明</h3>
-      <b>修正文字：</b>直接點擊句子框輸入即可，會自動儲存。<br><br>
-      <b>調整時間：</b>點時間數字直接修改（格式 時:分:秒,毫秒）。<br><br>
-      <b>跳轉播放：</b>點句子左邊的「▶」跳到該句時間點。<br><br>
-      <b>合併句子：</b>勾選兩句以上（需相鄰）→ 下方會跳出「合併」按鈕。合併後文字會接在一起、時間取最早開始與最晚結束。<br><br>
-      <b>拆分句子：</b>點句子右側的「✂」，會在文字中間切成兩句，時間依文字比例自動切分，可再手動微調。
+      <b>修正文字：</b>直接點擊句子框輸入即可，會自動儲存。<br>
+      <b>調整時間：</b>點時間數字直接修改（格式 時:分:秒,毫秒）。<br>
+      <b>跳轉播放：</b>點句子左邊的「▶」跳到該句時間點。<br>
+      <b>合併句子：</b>勾選兩句以上→ 下方會跳出「合併」按鈕。
     </div>
 
     <div class="export-row">
@@ -493,21 +493,35 @@ const exportBtn = document.getElementById('exportBtn');
 
 let selected = new Set();
 
-function render(){
-  if(cues.length === 0){
-    listEl.innerHTML = '<div class="empty-state">上傳 SRT 檔案後，字幕會顯示在這裡</div>';
-    countLabel.textContent = '0 句';
-    exportBtn.disabled = true;
-    return;
+// ---- virtual scroll state ----
+const ROW_HEIGHT_DEFAULT = 92; // first-guess height before we measure real rows
+const OVERSCAN = 8;            // extra rows rendered above/below viewport
+let rowHeights = new Map();    // id -> measured pixel height
+let lastOffsets = [];          // cumulative top offset per row, refreshed each renderVisibleRows()
+let scrollRAFPending = false;
+
+function getRowHeight(id){ return rowHeights.get(id) || ROW_HEIGHT_DEFAULT; }
+
+function computeOffsets(){
+  const offsets = new Array(cues.length + 1);
+  offsets[0] = 0;
+  for(let i=0;i<cues.length;i++) offsets[i+1] = offsets[i] + getRowHeight(cues[i].id);
+  return offsets;
+}
+
+function findRowIndexAtOffset(offsets, target){
+  let lo = 0, hi = cues.length;
+  while(lo < hi){
+    const mid = (lo + hi) >> 1;
+    if(offsets[mid+1] <= target) lo = mid + 1; else hi = mid;
   }
-  exportBtn.disabled = false;
-  countLabel.textContent = cues.length + ' 句';
+  return lo;
+}
 
-  const curT = videoEl ? videoEl.currentTime : -1;
+function rowTemplate(c, i){
+  const isPlaying = currentPlayingId === c.id;
 
-  listEl.innerHTML = cues.map((c, i)=>{
-    const isPlaying = videoEl && curT >= c.start && curT <= c.end;
-    return `
+  return `
     <div class="row ${isPlaying?'playing':''}" data-id="${c.id}">
       <input type="checkbox" class="row-select" data-id="${c.id}" ${selected.has(c.id)?'checked':''}>
       <div class="row-main">
@@ -521,13 +535,77 @@ function render(){
         <textarea data-id="${c.id}" rows="1">${escapeHtml(c.text)}</textarea>
       </div>
       <div class="row-actions">
-        <button class="mini-btn split-btn" data-id="${c.id}" title="拆分">✂</button>
         <button class="mini-btn danger del-btn" data-id="${c.id}" title="刪除">✕</button>
       </div>
     </div>`;
-  }).join('');
+}
 
-  autoGrow();
+// renders ONLY the rows currently scrolled into view (plus overscan) — cheap regardless of
+// total cue count, since DOM node count is capped to roughly viewport-height / row-height.
+function renderVisibleRows(){
+  if(cues.length === 0){
+    listEl.innerHTML = '<div class="empty-state">上傳 SRT 檔案後，字幕會顯示在這裡</div>';
+    rowMap = new Map();
+    return;
+  }
+
+  const offsets = computeOffsets();
+  lastOffsets = offsets;
+  const totalHeight = offsets[cues.length];
+  const scrollTop = listEl.scrollTop;
+  const viewportHeight = listEl.clientHeight || 600;
+
+  let startIdx = Math.max(0, findRowIndexAtOffset(offsets, scrollTop) - OVERSCAN);
+  let endIdx = Math.min(cues.length - 1, findRowIndexAtOffset(offsets, scrollTop + viewportHeight) + OVERSCAN);
+
+  let html = `<div style="height:${offsets[startIdx]}px"></div>`;
+  for(let i=startIdx; i<=endIdx; i++){
+    html += rowTemplate(cues[i], i);
+  }
+  html += `<div style="height:${totalHeight - offsets[endIdx+1]}px"></div>`;
+  listEl.innerHTML = html;
+
+  // measure real heights of what we just rendered so future virtualization is more accurate
+  rowMap = new Map();
+  listEl.querySelectorAll('.row').forEach(row=>{
+    const id = row.dataset.id;
+    rowMap.set(id, row);
+    rowHeights.set(id, row.getBoundingClientRect().height);
+  });
+
+  bindRowInteractions();
+}
+
+function bindRowInteractions(){
+  listEl.querySelectorAll('textarea').forEach(ta=>{
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  });
+}
+
+listEl.addEventListener('scroll', ()=>{
+  if(scrollRAFPending) return;
+  scrollRAFPending = true;
+  requestAnimationFrame(()=>{
+    renderVisibleRows();
+    scrollRAFPending = false;
+  });
+});
+
+function render(){
+  if(cues.length === 0){
+    listEl.innerHTML = '<div class="empty-state">上傳 SRT 檔案後，字幕會顯示在這裡</div>';
+    countLabel.textContent = '0 句';
+    exportBtn.disabled = true;
+    rowMap = new Map();
+    currentPlayingId = null;
+    return;
+  }
+  exportBtn.disabled = false;
+  countLabel.textContent = cues.length + ' 句';
+
+  currentPlayingId = null; // force re-check against fresh state
+  renderVisibleRows();
   updateFloatbar();
   renderTimeline();
 }
@@ -592,8 +670,15 @@ function renderTimeline(){
     cursor = c.end;
   });
   timelineTrack.innerHTML = html;
+  segMap = new Map();
+  timelineTrack.querySelectorAll('.tl-seg').forEach(seg=> segMap.set(seg.dataset.id, seg));
+  activeSegId = null;
   updateTimelineState();
+  updateTimelineSelection();
 }
+
+let segMap = new Map(); // id -> seg element
+let activeSegId = null;
 
 function updateTimelineState(){
   const t = videoEl ? videoEl.currentTime : 0;
@@ -602,13 +687,21 @@ function updateTimelineState(){
   const offset = (wrapWidth/2) - (t * PX_PER_SEC);
   timelineScroll.style.transform = `translateX(${offset}px)`;
 
-  document.querySelectorAll('.tl-seg').forEach(seg=>{
-    const id = seg.dataset.id;
-    const cue = cues.find(c=>c.id===id);
-    if(!cue) return;
-    seg.classList.toggle('active', videoEl && t >= cue.start && t <= cue.end);
-    seg.classList.toggle('selected', selected.has(id));
-  });
+  let found = null;
+  for(let i=0;i<cues.length;i++){
+    const c = cues[i];
+    if(videoEl && t >= c.start && t <= c.end){ found = c.id; break; }
+  }
+  if(found !== activeSegId){
+    if(activeSegId){ const prev = segMap.get(activeSegId); if(prev) prev.classList.remove('active'); }
+    activeSegId = found;
+    if(found){ const cur = segMap.get(found); if(cur) cur.classList.add('active'); }
+  }
+}
+
+// re-sync the 'selected' highlight on timeline segments (call only when selection changes)
+function updateTimelineSelection(){
+  segMap.forEach((seg, id)=> seg.classList.toggle('selected', selected.has(id)));
 }
 
 // click or drag on the timeline to scrub
@@ -664,7 +757,7 @@ listEl.addEventListener('change', (e)=>{
   if(e.target.classList.contains('row-select')){
     if(e.target.checked) selected.add(id); else selected.delete(id);
     updateFloatbar();
-    updateTimelineState();
+    updateTimelineSelection();
     return;
   }
   if(e.target.classList.contains('start-input')){
@@ -679,7 +772,7 @@ listEl.addEventListener('change', (e)=>{
 });
 
 listEl.addEventListener('click', (e)=>{
-  const id = e.target.dataset.id;
+  const id = e.target.dataset.id || e.target.closest('[data-id]')?.dataset.id;
   if(!id) return;
 
   if(e.target.classList.contains('jump-btn')){
@@ -694,39 +787,7 @@ listEl.addEventListener('click', (e)=>{
     selected.delete(id);
     render();
   }
-  if(e.target.classList.contains('split-btn')){
-    splitCue(id);
-  }
 });
-
-function splitCue(id){
-  const idx = cues.findIndex(c=>c.id===id);
-  if(idx === -1) return;
-  const cue = cues[idx];
-  const text = cue.text.trim();
-  if(text.length < 2){ alert('文字太短，無法拆分'); return; }
-
-  // split text roughly in half at a space if possible, else midpoint
-  let mid = Math.floor(text.length/2);
-  const spaceIdx = text.indexOf(' ', mid);
-  const spaceIdxBack = text.lastIndexOf(' ', mid);
-  if(spaceIdx !== -1 || spaceIdxBack !== -1){
-    mid = (spaceIdx !== -1 && (spaceIdx - mid) <= (mid - spaceIdxBack)) ? spaceIdx : (spaceIdxBack !== -1 ? spaceIdxBack : mid);
-  }
-  const textA = text.slice(0, mid).trim();
-  const textB = text.slice(mid).trim();
-  if(!textA || !textB){ alert('無法在此處拆分，請手動調整文字後再試'); return; }
-
-  const dur = cue.end - cue.start;
-  const ratio = textA.length / text.length;
-  const splitTime = cue.start + dur * ratio;
-
-  const cueA = { id: cryptoId(), start: cue.start, end: splitTime, text: textA };
-  const cueB = { id: cryptoId(), start: splitTime, end: cue.end, text: textB };
-
-  cues.splice(idx, 1, cueA, cueB);
-  render();
-}
 
 document.getElementById('mergeBtn').addEventListener('click', ()=>{
   const ids = cues.map(c=>c.id).filter(id=>selected.has(id));
@@ -774,37 +835,62 @@ videoInput.addEventListener('change', (e)=>{
   videoBtn.classList.add('loaded');
   videoBtn.childNodes[0].textContent = '✓ ' + file.name.slice(0,16);
 
+  let tuPending = false;
   videoEl.addEventListener('timeupdate', ()=>{
-    curTimeEl.textContent = secToTimestamp(videoEl.currentTime);
-    highlightPlaying();
-    updateTimelineState();
+    if(tuPending) return;
+    tuPending = true;
+    requestAnimationFrame(()=>{
+      curTimeEl.textContent = secToTimestamp(videoEl.currentTime);
+      highlightPlaying();
+      updateTimelineState();
+      tuPending = false;
+    });
   });
   videoEl.addEventListener('loadedmetadata', ()=>{
     renderTimeline();
   });
 });
 
+let rowMap = new Map(); // id -> row element
+let currentPlayingId = null;
+
 function highlightPlaying(){
-  if(!videoEl) return;
+  if(!videoEl || cues.length === 0) return;
   const t = videoEl.currentTime;
-  let playingRow = null;
-  document.querySelectorAll('.row').forEach(row=>{
-    const id = row.dataset.id;
-    const cue = cues.find(c=>c.id===id);
-    if(!cue) return;
-    if(t >= cue.start && t <= cue.end){
-      row.classList.add('playing');
-      playingRow = row;
-    } else {
-      row.classList.remove('playing');
+
+  let found = null;
+  for(let i=0;i<cues.length;i++){
+    const c = cues[i];
+    if(t >= c.start && t <= c.end){ found = c.id; break; }
+  }
+
+  if(found === currentPlayingId) return; // nothing changed, skip all DOM work
+
+  if(currentPlayingId){
+    const prevRow = rowMap.get(currentPlayingId);
+    if(prevRow) prevRow.classList.remove('playing');
+  }
+  currentPlayingId = found;
+  if(!found) return;
+
+  const row = rowMap.get(found);
+  if(row){
+    row.classList.add('playing');
+    if(!isDraggingTimeline){
+      const listRect = listEl.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const isOutOfView = rowRect.top < listRect.top || rowRect.bottom > listRect.bottom;
+      if(isOutOfView) row.scrollIntoView({block:'center', behavior:'smooth'});
     }
-  });
-  if(playingRow && !isDraggingTimeline){
-    const listRect = listEl.getBoundingClientRect();
-    const rowRect = playingRow.getBoundingClientRect();
-    const isOutOfView = rowRect.top < listRect.top || rowRect.bottom > listRect.bottom;
-    if(isOutOfView){
-      playingRow.scrollIntoView({block:'center', behavior:'smooth'});
+  } else if(!isDraggingTimeline && lastOffsets.length){
+    // the playing row isn't currently rendered (virtual-scrolled out of view) —
+    // jump the scroll container straight to it; the scroll handler will render it next frame.
+    const idx = cues.findIndex(c=>c.id===found);
+    if(idx !== -1){
+      const rowTop = lastOffsets[idx];
+      const rowH = getRowHeight(found);
+      const target = rowTop - (listEl.clientHeight/2) + (rowH/2);
+      listEl.scrollTop = Math.max(0, target);
     }
   }
 }
