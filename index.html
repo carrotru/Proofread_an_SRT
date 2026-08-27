@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -196,8 +197,8 @@
   .help b{color:var(--accent);}
 
   .export-row{
-    margin-top:auto;
-    padding-top:16px;
+    padding-top:0;
+    margin-bottom:16px;
     display:flex;
     gap:8px;
   }
@@ -278,7 +279,7 @@
     font-size:11.5px;
     border-radius:5px;
     padding:3px 6px;
-    width:88px;
+    width:100px;
     text-align:center;
   }
   .time-input:focus{outline:none; border-color:var(--accent); color:var(--text);}
@@ -363,6 +364,45 @@
     padding:60px 20px;
   }
 
+  .recover-banner{
+    display:none;
+    background:var(--accent-soft);
+    border:1px solid var(--accent);
+    border-radius:8px;
+    padding:12px 14px;
+    margin-bottom:14px;
+    font-size:12.5px;
+    color:var(--text);
+    line-height:1.6;
+  }
+  .recover-banner.show{display:block;}
+  .recover-banner .rb-actions{
+    display:flex;
+    gap:8px;
+    margin-top:8px;
+  }
+  .recover-banner button{
+    border:none;
+    border-radius:6px;
+    padding:6px 12px;
+    font-size:12px;
+    cursor:pointer;
+    font-family:inherit;
+    font-weight:600;
+  }
+  .recover-banner .rb-restore{background:var(--accent); color:#1c1b1a;}
+  .recover-banner .rb-restore:hover{background:#f08350;}
+  .recover-banner .rb-discard{background:transparent; border:1px solid var(--line); color:var(--muted);}
+  .recover-banner .rb-discard:hover{color:var(--text); border-color:var(--text);}
+
+  .autosave-status{
+    font-size:11px;
+    color:var(--muted);
+    text-align:right;
+    margin:-10px 0 12px;
+    min-height:14px;
+  }
+
   ::-webkit-scrollbar{width:8px;}
   ::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
   ::-webkit-scrollbar-track{background:transparent;}
@@ -373,6 +413,15 @@
 <div class="app">
   <div class="left">
     <div class="brand">字幕校對工具</div>
+
+    <div class="recover-banner" id="recoverBanner">
+      <span id="recoverText">偵測到尚未完成的編輯紀錄。</span>
+      <div class="rb-actions">
+        <button class="rb-restore" id="rbRestoreBtn">還原上次進度</button>
+        <button class="rb-discard" id="rbDiscardBtn">不用了，清除</button>
+      </div>
+    </div>
+    <div class="autosave-status" id="autosaveStatus"></div>
 
     <div class="upload-row">
       <label class="upload-btn" id="videoBtn">
@@ -401,16 +450,18 @@
       <span id="tlZoom"></span>
     </div>
 
+    <div class="export-row">
+      <button class="btn btn-primary" id="exportBtn" disabled>下載修正後的 SRT</button>
+    </div>
+
     <div class="help">
       <h3>使用說明</h3>
       <b>修正文字：</b>直接點擊句子框輸入即可，會自動儲存。<br>
       <b>調整時間：</b>點時間數字直接修改（格式 時:分:秒,毫秒）。<br>
-      <b>跳轉播放：</b>點句子左邊的「▶」跳到該句時間點。<br>
-      <b>合併句子：</b>勾選兩句以上→ 下方會跳出「合併」按鈕。
-    </div>
-
-    <div class="export-row">
-      <button class="btn btn-primary" id="exportBtn" disabled>下載修正後的 SRT</button>
+      <b>跳轉播放：</b>點句子時間列右側的「▶ 跳轉」按鈕跳到該句時間點。<br>
+      <b>合併句子：</b>勾選兩句以上→ 下方會跳出「合併」按鈕。<br>
+      <b>拆分句子：</b>把影片停在想切開的位置，點句子右邊的「✂」，會以目前播放時間為切點拆成兩句（沒開影片則手動輸入時間）；兩句一開始都是完整的原文字，請自行刪掉不屬於該段的部分（跟 Premiere 一樣）。<br>
+      <b>當機救援：</b>編輯內容會自動存在本機瀏覽器中，若不小心關閉分頁或當機，重新打開此檔案時會問你要不要還原（影片本身需要重新上傳，但字幕文字與時間不會不見）。
     </div>
   </div>
 
@@ -451,6 +502,12 @@ function timestampToSec(ts){
   return (+m[1])*3600 + (+m[2])*60 + (+m[3]) + (+m[4])/1000;
 }
 
+// strict check used before accepting a manually-typed timestamp; timestampToSec silently
+// returns 0 on a bad match, which previously let malformed input wipe out a cue's time.
+function isValidTimestampFormat(ts){
+  return /^\d+:\d{2}:\d{2},\d{3}$/.test(ts.trim());
+}
+
 function parseSRT(text){
   const blocks = text.replace(/\r/g,'').trim().split(/\n\s*\n/);
   const result = [];
@@ -483,6 +540,94 @@ function buildSRT(){
     return `${i+1}\n${secToTimestamp(c.start)} --> ${secToTimestamp(c.end)}\n${c.text}\n`;
   }).join('\n');
 }
+
+// ---------- crash recovery / autosave ----------
+// Saves the cue data (text + timings) to localStorage so that if the tab crashes,
+// is accidentally closed, or the page reloads, the user's edits aren't lost.
+// Note: the video file itself can't be persisted this way (blob URLs die with the
+// page), so only the SRT text/timing progress is recovered — the user re-attaches
+// the video after restoring.
+const AUTOSAVE_KEY = 'srtProofreadTool.autosave.v1';
+const autosaveStatusEl = document.getElementById('autosaveStatus');
+const recoverBanner = document.getElementById('recoverBanner');
+const recoverText = document.getElementById('recoverText');
+let autosaveTimer = null;
+let autosaveSupported = true;
+
+function localStorageAvailable(){
+  try{
+    const testKey = '__srt_tool_probe__';
+    localStorage.setItem(testKey, '1');
+    localStorage.removeItem(testKey);
+    return true;
+  }catch(err){
+    return false;
+  }
+}
+autosaveSupported = localStorageAvailable();
+
+function autosave(){
+  if(!autosaveSupported) return;
+  clearTimeout(autosaveTimer);
+  // debounce so fast typing doesn't hammer localStorage on every keystroke
+  autosaveTimer = setTimeout(()=>{
+    try{
+      const payload = {
+        cues: cues.map(c=>({id:c.id, start:c.start, end:c.end, text:c.text})),
+        savedAt: Date.now()
+      };
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
+      if(autosaveStatusEl){
+        autosaveStatusEl.textContent = cues.length ? `已自動儲存 ${new Date().toLocaleTimeString('zh-TW',{hour12:false})}` : '';
+      }
+    }catch(err){
+      // e.g. quota exceeded — fail silently, editing still works, just without the safety net
+      autosaveSupported = false;
+      if(autosaveStatusEl) autosaveStatusEl.textContent = '自動儲存空間不足，本次編輯不會有崩潰救援';
+    }
+  }, 500);
+}
+
+function clearAutosave(){
+  if(!autosaveSupported) return;
+  try{ localStorage.removeItem(AUTOSAVE_KEY); }catch(err){}
+  if(autosaveStatusEl) autosaveStatusEl.textContent = '';
+}
+
+function checkForRecoverableSession(){
+  if(!autosaveSupported) return;
+  let raw;
+  try{ raw = localStorage.getItem(AUTOSAVE_KEY); }catch(err){ return; }
+  if(!raw) return;
+  let saved;
+  try{ saved = JSON.parse(raw); }catch(err){ return; }
+  if(!saved || !Array.isArray(saved.cues) || saved.cues.length === 0) return;
+
+  const when = saved.savedAt ? new Date(saved.savedAt).toLocaleString('zh-TW',{hour12:false}) : '未知時間';
+  recoverText.textContent = `偵測到尚未完成的編輯紀錄（共 ${saved.cues.length} 句，儲存於 ${when}）。要繼續上次的進度嗎？`;
+  recoverBanner.classList.add('show');
+
+  document.getElementById('rbRestoreBtn').addEventListener('click', ()=>{
+    cues = saved.cues.map(c=>({id:c.id, start:c.start, end:c.end, text:c.text}));
+    selected.clear();
+    recoverBanner.classList.remove('show');
+    render();
+    autosave();
+  }, {once:true});
+
+  document.getElementById('rbDiscardBtn').addEventListener('click', ()=>{
+    clearAutosave();
+    recoverBanner.classList.remove('show');
+  }, {once:true});
+}
+
+// warn before an accidental tab close/refresh if there's unsaved-to-file work in progress
+window.addEventListener('beforeunload', (e)=>{
+  if(cues.length > 0){
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 // ---------- rendering ----------
 const listEl = document.getElementById('list');
@@ -535,6 +680,7 @@ function rowTemplate(c, i){
         <textarea data-id="${c.id}" rows="1">${escapeHtml(c.text)}</textarea>
       </div>
       <div class="row-actions">
+        <button class="mini-btn split-btn" data-id="${c.id}" title="在目前播放時間拆分">✂</button>
         <button class="mini-btn danger del-btn" data-id="${c.id}" title="刪除">✕</button>
       </div>
     </div>`;
@@ -612,7 +758,7 @@ function render(){
 
 function escapeHtml(s){
   const d = document.createElement('div');
-  d.innerText = s;
+  d.textContent = s;
   return d.innerHTML;
 }
 
@@ -741,6 +887,7 @@ listEl.addEventListener('input', (e)=>{
   if(e.target.tagName === 'TEXTAREA'){
     cue.text = e.target.value;
     autoGrow();
+    autosave();
   } else if(e.target.classList.contains('start-input')){
     // live typing, don't reparse yet
   } else if(e.target.classList.contains('end-input')){
@@ -761,13 +908,37 @@ listEl.addEventListener('change', (e)=>{
     return;
   }
   if(e.target.classList.contains('start-input')){
-    cue.start = timestampToSec(e.target.value);
+    if(!isValidTimestampFormat(e.target.value)){
+      alert('時間格式錯誤，請使用「時:分:秒,毫秒」格式，例如 00:01:23,450');
+      e.target.value = secToTimestamp(cue.start); // revert to last known-good value
+      return;
+    }
+    const newStart = timestampToSec(e.target.value);
+    if(newStart >= cue.end){
+      alert('開始時間必須早於結束時間');
+      e.target.value = secToTimestamp(cue.start);
+      return;
+    }
+    cue.start = newStart;
     cues.sort((a,b)=>a.start-b.start);
     render();
+    autosave();
   }
   if(e.target.classList.contains('end-input')){
-    cue.end = timestampToSec(e.target.value);
+    if(!isValidTimestampFormat(e.target.value)){
+      alert('時間格式錯誤，請使用「時:分:秒,毫秒」格式，例如 00:01:23,450');
+      e.target.value = secToTimestamp(cue.end);
+      return;
+    }
+    const newEnd = timestampToSec(e.target.value);
+    if(newEnd <= cue.start){
+      alert('結束時間必須晚於開始時間');
+      e.target.value = secToTimestamp(cue.end);
+      return;
+    }
+    cue.end = newEnd;
     render();
+    autosave();
   }
 });
 
@@ -782,12 +953,68 @@ listEl.addEventListener('click', (e)=>{
       videoEl.play();
     }
   }
+  if(e.target.classList.contains('split-btn')){
+    splitCue(id);
+    return;
+  }
   if(e.target.classList.contains('del-btn')){
     cues = cues.filter(c=>c.id!==id);
     selected.delete(id);
     render();
+    autosave();
   }
 });
+
+// Splits one cue into two at a chosen timecode, like Premiere's SRT split:
+// - if the video is currently paused/playing inside this cue's range, that playhead
+//   position is used as the split point (mirrors the "play, pause, split" Premiere workflow)
+// - otherwise the user is prompted to type a timecode within the cue's range
+// Matching Premiere's actual behavior: the full original text is duplicated into BOTH
+// halves (not divided by character proportion) — the user then deletes the part that
+// doesn't belong in each half. This avoids a proportional-split guess landing mid-word/phrase.
+function splitCue(id){
+  const idx = cues.findIndex(c=>c.id===id);
+  if(idx === -1) return;
+  const cue = cues[idx];
+  const duration = cue.end - cue.start;
+  if(duration <= 0.05){
+    alert('這句字幕時間太短，無法拆分');
+    return;
+  }
+
+  let splitTime = null;
+  if(videoEl && videoEl.currentTime > cue.start + 0.02 && videoEl.currentTime < cue.end - 0.02){
+    splitTime = videoEl.currentTime;
+  } else {
+    const midpoint = secToTimestamp(cue.start + duration/2);
+    const input = prompt(`請輸入拆分的時間點（需介於 ${secToTimestamp(cue.start)} 與 ${secToTimestamp(cue.end)} 之間）：`, midpoint);
+    if(input === null) return; // user cancelled
+    if(!isValidTimestampFormat(input)){
+      alert('時間格式錯誤，請使用「時:分:秒,毫秒」格式，例如 00:03:00,900');
+      return;
+    }
+    const t = timestampToSec(input);
+    if(t <= cue.start || t >= cue.end){
+      alert('拆分時間點必須落在這句字幕的時間範圍之內');
+      return;
+    }
+    splitTime = t;
+  }
+
+  const cueA = { id: cryptoId(), start: cue.start, end: splitTime, text: cue.text };
+  const cueB = { id: cryptoId(), start: splitTime, end: cue.end, text: cue.text };
+
+  cues.splice(idx, 1, cueA, cueB);
+  selected.delete(id);
+  render();
+  autosave();
+
+  // focus the first half's textarea so the user can immediately start trimming it
+  requestAnimationFrame(()=>{
+    const ta = listEl.querySelector(`textarea[data-id="${cueA.id}"]`);
+    if(ta){ ta.focus(); ta.select(); }
+  });
+}
 
 document.getElementById('mergeBtn').addEventListener('click', ()=>{
   const ids = cues.map(c=>c.id).filter(id=>selected.has(id));
@@ -797,7 +1024,14 @@ document.getElementById('mergeBtn').addEventListener('click', ()=>{
   const minIdx = Math.min(...selectedCues.map(c=>cues.indexOf(c)));
   const maxIdx = Math.max(...selectedCues.map(c=>cues.indexOf(c)));
 
-  // check contiguous selection (allow merging non-adjacent too, but warn if gap)
+  // check contiguous selection — if unselected cues sit between the chosen ones, the merged
+  // span will swallow their time range too, so confirm with the user first.
+  const spanSize = maxIdx - minIdx + 1;
+  if(spanSize > selectedCues.length){
+    const proceed = confirm('選取的句子之間還夾著其他未選取的字幕，合併後時間範圍會涵蓋它們（但不會刪除它們的文字）。確定要繼續合併嗎？');
+    if(!proceed) return;
+  }
+
   const mergedText = selectedCues.map(c=>c.text).join(' ');
   const mergedStart = Math.min(...selectedCues.map(c=>c.start));
   const mergedEnd = Math.max(...selectedCues.map(c=>c.end));
@@ -813,6 +1047,7 @@ document.getElementById('mergeBtn').addEventListener('click', ()=>{
 
   selected.clear();
   render();
+  autosave();
 });
 
 document.getElementById('clearSelBtn').addEventListener('click', ()=>{
@@ -825,11 +1060,16 @@ const videoInput = document.getElementById('videoInput');
 const videoWrap = document.getElementById('videoWrap');
 const videoBtn = document.getElementById('videoBtn');
 const curTimeEl = document.getElementById('curTime');
+let currentVideoUrl = null;
 
 videoInput.addEventListener('change', (e)=>{
   const file = e.target.files[0];
   if(!file) return;
+  if(currentVideoUrl){
+    URL.revokeObjectURL(currentVideoUrl); // release the previous video's memory before swapping in a new one
+  }
   const url = URL.createObjectURL(file);
+  currentVideoUrl = url;
   videoWrap.innerHTML = `<video id="player" controls src="${url}"></video>`;
   videoEl = document.getElementById('player');
   videoBtn.classList.add('loaded');
@@ -908,7 +1148,9 @@ srtInput.addEventListener('change', (e)=>{
     selected.clear();
     srtBtn.classList.add('loaded');
     srtBtn.childNodes[0].textContent = '✓ ' + file.name.slice(0,16);
+    recoverBanner.classList.remove('show'); // a fresh upload supersedes any old recovery offer
     render();
+    autosave();
   };
   reader.readAsText(file, 'UTF-8');
 });
@@ -924,6 +1166,9 @@ exportBtn.addEventListener('click', ()=>{
   a.click();
   URL.revokeObjectURL(url);
 });
+
+// ---------- init ----------
+checkForRecoverableSession();
 </script>
 </body>
 </html>
