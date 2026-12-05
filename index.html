@@ -1,470 +1,1393 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Whisper SRT 英文字幕筆記</title>
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proofread an SRT</title>
 <style>
-  /* 版面：單欄 720px 步驟筆記，鴻儒筆記深色琥珀風格；頂部切換線上／本地端，本地端再分系統 */
   :root{
-    color-scheme: dark;
-    --bg:#14171c; --panel:#1b1f26; --well:#0f1216; --line:#2a2f38;
-    --text:#dfe3e8; --strong:#ffffff; --dim:#8791a0;
-    --amber:#e0a458; --amber-soft:rgba(224,164,88,0.12); --amber-line:rgba(224,164,88,0.3);
-    --amber-text:#f0d6ac; --code:#f0c987; --pre:#c7d0da; --green:#7ee2a8;
-    --mono:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-    --sans:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    /* 鴻儒筆記色調：深藍灰底 + 琥珀色重點，跟 Whisper 字幕筆記一致 */
+    --bg:#14171c;
+    --panel:#1b1f26;
+    --panel2:#222731;
+    --line:#2a2f38;
+    --text:#dfe3e8;
+    --muted:#8791a0;
+    --accent:#e0a458;
+    --accent-hover:#ecb874;
+    --accent-soft:rgba(224,164,88,0.12);
+    --accent-line:rgba(224,164,88,0.3);
+    --good:#7ee2a8;
+    --danger:#e07a6e;
+    --seg:#2c333e;
+    --seg-alt:#333b47;
+    --stripe:#1d2128;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
   }
   *{box-sizing:border-box;}
-  body{margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); font-size:15px; line-height:1.7; padding-block:0 64px;}
-  header{padding:48px 24px 28px; border-bottom:1px solid var(--line); background:linear-gradient(180deg, rgba(224,164,88,0.06), transparent 60%);}
-  .wrap, main{max-width:720px; margin:0 auto;}
-  main{padding:0 24px;}
-  .eyebrow{font-family:var(--mono); font-size:12.5px; letter-spacing:0.14em; text-transform:uppercase; color:var(--amber); margin:0 0 12px;}
-  h1{font-size:clamp(24px,4vw,32px); margin:0 0 10px; font-weight:650; color:var(--strong); text-wrap:balance;}
-  .sub{color:var(--dim); margin:0 0 22px; max-width:560px;}
-
-  /* 線上／本地端 切換 */
-  .mode{display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; background:var(--well); border:1px solid var(--line); border-radius:10px; max-width:420px;}
-  .mode button{
-    font-family:var(--sans); font-size:14.5px; font-weight:600;
-    background:transparent; color:var(--dim); border:0; border-radius:7px;
-    padding:9px 12px; cursor:pointer; display:grid; gap:0; text-align:center;
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
+    height:100vh;
+    overflow:hidden;
   }
-  .mode button small{font-family:var(--mono); font-size:11.5px; font-weight:400; color:var(--dim);}
-  .mode button:hover{color:var(--strong);}
-  .mode button[aria-selected="true"]{background:var(--amber); color:var(--bg);}
-  .mode button[aria-selected="true"] small{color:var(--bg); opacity:.75;}
-
-  .os-bar{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:18px 0; border-bottom:1px solid var(--line);}
-  .os-bar span{color:var(--dim); font-size:13.5px;}
-  .tabs{display:flex; gap:6px;}
-  .tab{font-family:var(--mono); font-size:13px; background:transparent; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 14px; cursor:pointer;}
-  .tab:hover{border-color:var(--amber); color:var(--amber);}
-  .tab[aria-selected="true"]{background:var(--amber-soft); border-color:var(--amber); color:var(--amber); font-weight:600;}
-  button:focus-visible, a:focus-visible, input:focus-visible{outline:2px solid var(--amber); outline-offset:2px;}
-
-  .phase{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; padding:26px 0 10px; border-bottom:1px solid var(--line);}
-  .phase b{font-family:var(--mono); font-size:12.5px; letter-spacing:0.14em; color:var(--bg); background:var(--amber); padding:2px 10px; border-radius:4px;}
-  .phase span{color:var(--dim); font-size:13.5px;}
-
-  .step{display:flex; gap:20px; padding:26px 0; border-bottom:1px solid var(--line);}
-  .num{font-family:var(--mono); font-size:14px; font-weight:600; color:var(--amber); background:var(--amber-soft); border:1px solid var(--amber-line); width:34px; height:34px; min-width:34px; border-radius:50%; display:flex; align-items:center; justify-content:center;}
-  .step-body{min-width:0; flex:1;}
-  .step-body h3{margin:4px 0 8px; font-size:18px; color:var(--strong); font-weight:600;}
-  .step-body h3 small{font-size:13px; font-weight:400; color:var(--dim); margin-left:6px;}
-  .step-body p{margin:0 0 8px;}
-  .step-body b{color:var(--strong);}
-  .note{color:var(--dim); font-size:13.5px;}
-  .ok{color:var(--green); font-size:13.5px; margin:6px 0 0;}
-  kbd{font-family:var(--mono); font-size:12.5px; background:var(--panel); border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; color:var(--strong);}
-
-  code{font-family:var(--mono); background:var(--well); border:1px solid var(--line); padding:1px 7px; border-radius:5px; font-size:13.5px; color:var(--code); overflow-wrap:anywhere;}
-  .code-block{background:var(--well); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:10px 0;}
-  .code-top{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 14px; border-bottom:1px solid var(--line); background:var(--panel);}
-  .code-label{font-size:12px; color:var(--dim); font-family:var(--mono);}
-  .copy-btn{background:transparent; border:1px solid var(--line); color:var(--text); font-size:12px; padding:4px 11px; border-radius:6px; cursor:pointer; font-family:var(--mono); white-space:nowrap;}
-  .copy-btn:hover{border-color:var(--amber); color:var(--amber);}
-  .copy-btn.copied{background:var(--amber); border-color:var(--amber); color:var(--bg); font-weight:600;}
-  pre{font-family:var(--mono); font-size:13px; line-height:1.6; padding:14px 16px; margin:0; color:var(--pre); white-space:pre-wrap; word-break:break-all;}
-  pre .fn{color:var(--amber); font-weight:600;}
-
-  .field{display:grid; gap:6px; margin:12px 0 4px;}
-  .field label{font-size:13px; color:var(--dim);}
-  .field input{width:100%; font-family:var(--mono); font-size:15px; background:var(--well); color:var(--strong); border:1px solid var(--amber-line); border-radius:8px; padding:10px 12px;}
-  .field input::placeholder{color:var(--dim);}
-
-  .link-row{display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 16px; margin:10px 0;}
-  .link-row a.url{color:var(--text); text-decoration:none; font-size:14px; font-family:var(--mono); min-width:0; word-break:break-all;}
-  .link-row a.url:hover{color:var(--amber);}
-  .go-btn{flex-shrink:0; background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber-line); padding:6px 13px; border-radius:6px; font-size:12px; font-family:var(--mono); font-weight:600; text-decoration:none;}
-  .go-btn:hover{background:var(--amber); color:var(--bg);}
-
-  .warn{margin-top:10px; background:rgba(224,164,88,0.08); border:1px solid rgba(224,164,88,0.25); border-radius:8px; padding:11px 14px; font-size:13.5px; color:var(--amber-text);}
-  .warn b{color:var(--amber);}
-  .top-warn{margin-top:18px;}
-
-  .checklist{margin-top:36px; padding:20px 22px; background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--amber); border-radius:8px;}
-  .checklist h2{font-size:13px; text-transform:uppercase; letter-spacing:0.1em; color:var(--amber); margin:0 0 10px;}
-  .checklist ul{margin:0; padding:0; list-style:none;}
-  .checklist li{display:flex; gap:10px; font-size:14.5px; padding:7px 0; border-bottom:1px solid var(--line);}
-  .checklist li:last-child{border-bottom:none;}
-  .checklist li::before{content:"○"; color:var(--amber); flex-shrink:0;}
-  .checklist li > span{min-width:0;}
-
-  @media (max-width:480px){
-    header{padding:36px 16px 22px;}
-    main{padding:0 16px;}
-    .step{gap:14px;}
-    .checklist{padding:16px;}
+  .app{
+    display:flex;
+    height:100vh;
   }
+
+  /* ---------- LEFT ---------- */
+  .left{
+    width:42%;
+    min-width:380px;
+    border-right:1px solid var(--line);
+    display:flex;
+    flex-direction:column;
+    padding:20px;
+    overflow-y:auto;
+  }
+  .brand{
+    font-size:13px;
+    color:var(--accent);
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    font-weight:600;
+    margin-bottom:16px;
+  }
+  .upload-row{
+    display:flex;
+    gap:8px;
+    margin-bottom:16px;
+  }
+  .upload-btn{
+    flex:1;
+    background:var(--panel);
+    border:1px dashed var(--line);
+    color:var(--muted);
+    border-radius:8px;
+    padding:10px;
+    font-size:12.5px;
+    cursor:pointer;
+    text-align:center;
+    transition:border-color .15s, color .15s;
+  }
+  .upload-btn:hover{border-color:var(--accent);color:var(--text);}
+  .upload-btn.loaded{border-style:solid; border-color:var(--good); color:var(--good);}
+  input[type=file]{display:none;}
+
+  video{
+    width:100%;
+    border-radius:10px;
+    background:#000;
+    margin-bottom:12px;
+  }
+  .empty-video{
+    width:100%;
+    aspect-ratio:16/9;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:var(--muted);
+    font-size:13px;
+    margin-bottom:12px;
+  }
+
+  .timecode{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--muted);
+    text-align:center;
+    margin-bottom:10px;
+  }
+  .timecode b{color:var(--text);}
+
+  .timeline-wrap{
+    position:relative;
+    height:54px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    margin-bottom:4px;
+    overflow:hidden;
+  }
+  .timeline-scroll{
+    position:absolute;
+    top:0; left:0; bottom:0;
+    will-change:transform;
+  }
+  .timeline-track{
+    position:relative;
+    height:100%;
+    display:flex;
+  }
+  .tl-seg{
+    height:100%;
+    border-right:1px solid var(--bg);
+    background:var(--seg);
+    flex-shrink:0;
+    position:relative;
+    transition:background .1s;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    overflow:hidden;
+  }
+  .tl-seg-label{
+    font-size:10px;
+    color:rgba(255,255,255,.55);
+    padding:0 5px;
+    white-space:nowrap;
+    pointer-events:none;
+  }
+  .tl-seg:nth-child(odd){background:var(--seg-alt);}
+  .tl-seg:hover{background:var(--accent);}
+  .tl-seg.active{background:var(--accent);}
+  .tl-seg.active .tl-seg-label{color:var(--bg); font-weight:600;}
+  .tl-seg.selected{background:var(--good);}
+  .tl-seg.selected .tl-seg-label{color:var(--bg); font-weight:600;}
+  .tl-gap{
+    height:100%;
+    background:repeating-linear-gradient(45deg, var(--stripe), var(--stripe) 4px, var(--bg) 4px, var(--bg) 8px);
+    flex-shrink:0;
+  }
+  .timeline-playhead{
+    position:absolute;
+    top:0;
+    bottom:0;
+    width:2px;
+    background:#fff;
+    box-shadow:0 0 6px rgba(255,255,255,.7);
+    pointer-events:none;
+    left:50%;
+    z-index:5;
+  }
+  .timeline-playhead::before{
+    content:"";
+    position:absolute;
+    top:-1px;
+    left:-4px;
+    width:10px;
+    height:10px;
+    background:#fff;
+    border-radius:50%;
+  }
+  .timeline-labels{
+    display:flex;
+    justify-content:space-between;
+    font-family:var(--mono);
+    font-size:10.5px;
+    color:var(--muted);
+    margin-bottom:18px;
+  }
+
+  .help{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:16px 18px;
+    font-size:13px;
+    color:var(--muted);
+    line-height:1.8;
+  }
+  .help h3{
+    margin:0 0 10px;
+    font-size:12px;
+    color:var(--text);
+    text-transform:uppercase;
+    letter-spacing:.08em;
+  }
+  .help b{color:var(--accent);}
+
+  .export-row{
+    padding-top:0;
+    margin-bottom:16px;
+    display:flex;
+    gap:8px;
+  }
+  .btn{
+    border:none;
+    border-radius:8px;
+    padding:11px 16px;
+    font-size:13.5px;
+    font-weight:600;
+    cursor:pointer;
+    font-family:inherit;
+  }
+  .btn-primary{
+    background:var(--accent);
+    color:var(--bg);
+    flex:1;
+  }
+  .btn-primary:hover{background:var(--accent-hover);}
+  .btn-primary:disabled{background:var(--panel2); color:var(--muted); cursor:not-allowed;}
+  .btn-ghost{background:transparent; border:1px solid var(--line); color:var(--text); white-space:nowrap;}
+  .btn-ghost:hover:not(:disabled){border-color:var(--accent); color:var(--accent);}
+  .btn-ghost:disabled{color:var(--muted); opacity:.45; cursor:not-allowed;}
+  .btn-ghost kbd{font-family:var(--mono); font-size:10.5px; color:var(--muted); margin-left:4px; font-weight:400;}
+
+  /* ---------- RIGHT ---------- */
+  .right{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  .right-head{
+    padding:18px 22px;
+    border-bottom:1px solid var(--line);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .right-head h2{margin:0; font-size:16px; font-weight:600;}
+  .count{font-size:12.5px; color:var(--muted); font-family:var(--mono);}
+
+  .list{
+    flex:1;
+    overflow-y:auto;
+    padding:10px 22px 80px;
+  }
+
+  .row{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    padding:10px 0;
+    border-bottom:1px solid var(--line);
+  }
+  .row.playing{background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent); border-radius:8px; padding-left:8px; padding-right:8px;}
+
+  .row-select{
+    margin-top:14px;
+    cursor:pointer;
+    accent-color:var(--accent);
+  }
+
+  .row-main{flex:1; min-width:0;}
+  .row-top{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:6px;
+  }
+  .idx{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--muted);
+    width:26px;
+    flex-shrink:0;
+  }
+  .time-input{
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--muted);
+    font-family:var(--mono);
+    font-size:11.5px;
+    border-radius:5px;
+    padding:3px 6px;
+    width:100px;
+    text-align:center;
+  }
+  .time-input:focus{outline:none; border-color:var(--accent); color:var(--text);}
+  .arrow{color:var(--muted); font-size:11px;}
+  .jump-btn{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--muted);
+    border-radius:5px;
+    padding:2px 8px;
+    font-size:11px;
+    cursor:pointer;
+    margin-left:auto;
+  }
+  .jump-btn:hover{border-color:var(--accent); color:var(--accent);}
+
+  textarea{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--text);
+    border-radius:7px;
+    padding:9px 11px;
+    font-size:14.5px;
+    font-family:inherit;
+    resize:none;
+    line-height:1.5;
+    min-height:42px;
+  }
+  textarea:focus{outline:none; border-color:var(--accent);}
+
+  .row-actions{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    margin-top:14px;
+  }
+  .mini-btn{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--muted);
+    border-radius:6px;
+    width:30px;
+    height:26px;
+    font-size:13px;
+    cursor:pointer;
+    line-height:1;
+  }
+  .mini-btn:hover{border-color:var(--accent); color:var(--accent);}
+  .mini-btn.danger:hover{border-color:var(--danger); color:var(--danger);}
+
+
+
+  /* floating action bar */
+  .floatbar{
+    position:fixed;
+    bottom:24px;
+    /* 置中在右側字幕清單上方（左欄寬 42%，最少 380px） */
+    left:calc(max(42%, 380px) + (100% - max(42%, 380px)) / 2);
+    transform:translateX(-50%);
+    background:var(--panel2);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:10px 14px;
+    display:none;
+    gap:10px;
+    align-items:center;
+    box-shadow:0 8px 24px rgba(0,0,0,.4);
+    z-index:50;
+  }
+  .floatbar.show{display:flex;}
+  .floatbar span{font-size:12.5px; color:var(--muted);}
+  .floatbar .btn{padding:8px 14px; font-size:12.5px;}
+  .btn-merge{background:var(--accent); color:var(--bg);}
+  .btn-merge:hover{background:var(--accent-hover);}
+  .btn-clear{background:transparent; border:1px solid var(--line); color:var(--muted);}
+  .btn-clear:hover{color:var(--text); border-color:var(--text);}
+
+  .empty-state{
+    color:var(--muted);
+    font-size:14px;
+    text-align:center;
+    padding:60px 20px;
+  }
+
+  .recover-banner{
+    display:none;
+    background:var(--accent-soft);
+    border:1px solid var(--accent-line);
+    border-radius:8px;
+    padding:12px 14px;
+    margin-bottom:14px;
+    font-size:12.5px;
+    color:var(--text);
+    line-height:1.6;
+  }
+  .recover-banner.show{display:block;}
+  .recover-banner .rb-actions{
+    display:flex;
+    gap:8px;
+    margin-top:8px;
+  }
+  .recover-banner button{
+    border:none;
+    border-radius:6px;
+    padding:6px 12px;
+    font-size:12px;
+    cursor:pointer;
+    font-family:inherit;
+    font-weight:600;
+  }
+  .recover-banner .rb-restore{background:var(--accent); color:var(--bg);}
+  .recover-banner .rb-restore:hover{background:var(--accent-hover);}
+  .recover-banner .rb-discard{background:transparent; border:1px solid var(--line); color:var(--muted);}
+  .recover-banner .rb-discard:hover{color:var(--text); border-color:var(--text);}
+
+  .autosave-status{
+    font-size:11px;
+    color:var(--muted);
+    text-align:right;
+    margin:-10px 0 12px;
+    min-height:14px;
+  }
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+  ::-webkit-scrollbar-track{background:transparent;}
 </style>
+</head>
+<body>
 
-<header>
-  <div class="wrap">
-    <p class="eyebrow">鴻儒筆記 · SRT · English</p>
-    <h1>用 Whisper 自動生成英文 SRT 字幕</h1>
-    <p class="sub" data-mode="colab">不用裝任何軟體，全部在瀏覽器裡完成。把影片轉成 mp3 上傳，跑一段程式碼，幾分鐘後下載英文字幕檔。</p>
-    <p class="sub" data-mode="local" hidden>在自己電腦上跑。步驟 1–3 只做一次，之後每支影片只要做 4、5 兩步，影片檔可以直接跑。</p>
-    <div class="mode" role="tablist" aria-label="執行方式">
-      <button id="mode-colab" role="tab" aria-selected="true" aria-controls="panel-colab" data-set-mode="colab">線上版<small>Google Colab</small></button>
-      <button id="mode-local" role="tab" aria-selected="false" aria-controls="panel-local" data-set-mode="local">本地端<small>自己的電腦</small></button>
-    </div>
-  </div>
-</header>
+<div class="app">
+  <div class="left">
+    <div class="brand">字幕校對工具</div>
 
-<main>
-
-<!-- ============ 線上版 ============ -->
-<section id="panel-colab" role="tabpanel" aria-labelledby="mode-colab" data-mode="colab">
-
-  <div class="step">
-    <div class="num">1</div>
-    <div class="step-body">
-      <h3>打開 Colab</h3>
-      <p>用 Google 帳號登入，新增一個筆記本。</p>
-      <div class="link-row">
-        <a class="url" href="https://colab.research.google.com" target="_blank" rel="noopener">colab.research.google.com</a>
-        <a class="go-btn" href="https://colab.research.google.com" target="_blank" rel="noopener">前往 →</a>
+    <div class="recover-banner" id="recoverBanner">
+      <span id="recoverText">偵測到尚未完成的編輯紀錄。</span>
+      <div class="rb-actions">
+        <button class="rb-restore" id="rbRestoreBtn">還原上次進度</button>
+        <button class="rb-discard" id="rbDiscardBtn">不用了，清除</button>
       </div>
     </div>
-  </div>
+    <div class="autosave-status" id="autosaveStatus"></div>
 
-  <div class="step">
-    <div class="num">2</div>
-    <div class="step-body">
-      <h3>（建議）先切換成 GPU</h3>
-      <p><b>執行階段</b> → <b>變更執行階段類型</b> → 硬體加速器選 <code>T4 GPU</code> → 儲存。</p>
-      <p class="note">45 分鐘音檔用 GPU 約 5–10 分鐘，用 CPU 可能要 40 分鐘以上。</p>
-      <div class="warn"><b>注意：</b>切換後頁面會重新連線，要在切換<b>之後</b>才上傳檔案。</div>
+    <div class="upload-row">
+      <label class="upload-btn" id="videoBtn">
+        📹 上傳影片
+        <input type="file" id="videoInput" accept="video/*">
+      </label>
+      <label class="upload-btn" id="srtBtn">
+        📄 上傳 SRT
+        <input type="file" id="srtInput" accept=".srt">
+      </label>
     </div>
-  </div>
 
-  <div class="step">
-    <div class="num">3</div>
-    <div class="step-body">
-      <h3>上傳音訊檔</h3>
-      <p>建議先把影片轉成 <code>mp3</code> 再上傳，檔案小很多、速度快很多，字幕結果幾乎沒差（Whisper 只聽聲音）。</p>
-      <p>左側「檔案」圖示 → 上傳檔案圖示，選好檔案後<b>務必等左下角的轉圈圈完全停止</b>再進行下一步。</p>
-      <div class="warn"><b>最常出錯的原因：</b>沒等上傳完成就直接跑下一步。</div>
+    <div id="videoWrap">
+      <div class="empty-video">尚未上傳影片</div>
     </div>
-  </div>
 
-  <div class="step">
-    <div class="num">4</div>
-    <div class="step-body">
-      <h3>貼上並執行程式碼</h3>
-      <div class="field">
-        <label for="fname-colab">輸入你上傳的檔名（含副檔名，大小寫、空格要一致）</label>
-        <input id="fname-colab" type="text" value="123.mp3" autocomplete="off" spellcheck="false">
+    <div class="timecode">目前播放時間 <b id="curTime">00:00:00,000</b></div>
+
+    <div class="timeline-wrap" id="timelineWrap">
+      <div class="timeline-scroll" id="timelineScroll">
+        <div class="timeline-track" id="timelineTrack"></div>
       </div>
-      <div class="code-block">
-        <div class="code-top"><span class="code-label">python · colab cell</span><button class="copy-btn" data-copy="cmd-colab">複製</button></div>
-        <pre id="cmd-colab"></pre>
-      </div>
-      <p class="note">貼進 cell 後按左邊的播放鍵。Colab 每次重新連線都會清空，所以安裝那行每次都要一起跑。</p>
-      <div class="warn"><b>參數說明：</b>model 可選 tiny / base / small / medium / large，越大越準但越慢；英文建議用結尾有 <code>.en</code> 的英文專用版本（例如 <code>medium.en</code>），比較準。<code>--word_timestamps</code> 和 <code>--condition_on_previous_text</code> 修正時間軸卡在整 2 秒的問題；<code>--max_line_width 42 --max_line_count 2</code> 讓每則字幕最多兩行、每行約 42 個字元，是英文字幕常見的長度。</div>
+      <div class="timeline-playhead" id="timelinePlayhead"></div>
+    </div>
+    <div class="timeline-labels">
+      <span id="tlZoom"></span>
+    </div>
+
+    <div class="export-row">
+      <button class="btn btn-ghost" id="undoBtn" disabled>↶ 上一步<kbd class="kbd-undo"></kbd></button>
+      <button class="btn btn-ghost" id="redoBtn" disabled>↷ 下一步<kbd class="kbd-redo"></kbd></button>
+      <button class="btn btn-primary" id="exportBtn" disabled>下載修正後的 SRT</button>
+    </div>
+
+    <div class="help">
+      <h3>使用說明</h3>
+      <b>修正文字：</b>直接點擊句子框輸入即可，會自動儲存。<br>
+      <b>上一步／下一步：</b>改錯了按「↶ 上一步」復原，按「↷ 下一步」重做。快捷鍵 <span class="kbd-undo"></span> 和 <span class="kbd-redo"></span>。修改文字、時間、合併、拆分、刪除都能復原。<br>
+      <b>調整時間：</b>點時間數字直接修改（格式 時:分:秒,毫秒）。<br>
+      <b>跳轉播放：</b>點句子時間列右側的「▶ 跳轉」按鈕跳到該句時間點。<br>
+      <b>合併句子：</b>勾選兩句以上→ 下方會跳出「合併」按鈕。<br>
+      <b>拆分句子：</b>把影片停在想切開的位置，點句子右邊的「✂」，會以目前播放時間為切點拆成兩句（沒開影片則手動輸入時間）；兩句一開始都是完整的原文字，請自行刪掉不屬於該段的部分（跟 Premiere 一樣）。<br>
+      <b>當機救援：</b>編輯內容會自動存在本機瀏覽器中，若不小心關閉分頁或當機，重新打開此檔案時會問你要不要還原（影片本身需要重新上傳，但字幕文字與時間不會不見）。
     </div>
   </div>
 
-  <div class="step">
-    <div class="num">5</div>
-    <div class="step-body">
-      <h3>下載 SRT</h3>
-      <p>跑完後左側檔案列表會多一個 <span id="out-colab"></span>（沒看到就按列表上方的重新整理），右鍵點它選「下載」就能存到電腦上，直接套用到剪輯軟體。</p>
+  <div class="right">
+    <div class="right-head">
+      <h2>字幕清單</h2>
+      <span class="count" id="countLabel">0 句</span>
+    </div>
+    <div class="list" id="list">
+      <div class="empty-state">上傳 SRT 檔案後，字幕會顯示在這裡</div>
     </div>
   </div>
+</div>
 
-  <div class="checklist">
-    <h2>常見問題自查</h2>
-    <ul>
-      <li><span>出現「No such file or directory」→ 檔案還沒上傳完，或檔名打錯</span></li>
-      <li><span>出現「whisper: command not found」→ 工作階段重置過，安裝那行要一起跑</span></li>
-      <li><span>字幕只跑出前面一小段 → 上傳沒等完成，刪掉重傳一次</span></li>
-      <li><span>跑很久還沒好 → 確認是不是還在用 CPU，沒切到 GPU</span></li>
-      <li><span>專有名詞、人名常認錯 → 屬正常現象，跑完後人工校對一輪</span></li>
-      <li><span>一則字幕太長或太短 → 調整 <code>--max_line_width</code>（每行字元數）和 <code>--max_line_count</code>（行數）</span></li>
-    </ul>
-  </div>
-</section>
-
-<!-- ============ 本地端 ============ -->
-<section id="panel-local" role="tabpanel" aria-labelledby="mode-local" data-mode="local" hidden>
-
-  <div class="os-bar">
-    <span>你的電腦是</span>
-    <div class="tabs" role="tablist" aria-label="作業系統">
-      <button class="tab" id="tab-mac" role="tab" aria-selected="true" data-os="mac">Mac</button>
-      <button class="tab" id="tab-win" role="tab" aria-selected="false" data-os="win">Windows</button>
-    </div>
-  </div>
-
-  <div class="warn top-warn"><b>指令前面不要加 <code>!</code></b>。<code>!</code> 只有 Colab 才用，終端機加了會亂跑之前打過的指令。</div>
-
-  <div class="phase"><b>第一次設定</b><span>做過就跳過</span></div>
-
-  <div class="step">
-    <div class="num">1</div>
-    <div class="step-body">
-      <h3>確認有 Python</h3>
-      <div data-os="mac">
-        <p>開「終端機」，輸入 <code>python3 --version</code>。有版本號就跳到第 2 步；跳出安裝「命令列開發者工具」的視窗就按安裝。</p>
-      </div>
-      <div data-os="win" hidden>
-        <div class="code-block">
-          <div class="code-top"><span class="code-label">powershell</span><button class="copy-btn" data-copy="c1w">複製</button></div>
-          <pre id="c1w">winget install Python.Python.3.12</pre>
-        </div>
-        <p class="note">裝完<b>把終端機關掉重開</b>，再輸入 <code>python --version</code> 確認有版本號。</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="step">
-    <div class="num">2</div>
-    <div class="step-body">
-      <h3>安裝 ffmpeg</h3>
-      <div data-os="mac">
-        <p>需要先有 Homebrew，沒有的話到官網複製首頁那行貼進終端機。裝完畫面最後的 <b>Next steps</b> 那幾行也要照貼執行。</p>
-        <div class="link-row">
-          <a class="url" href="https://brew.sh" target="_blank" rel="noopener">brew.sh</a>
-          <a class="go-btn" href="https://brew.sh" target="_blank" rel="noopener">前往 →</a>
-        </div>
-        <div class="code-block">
-          <div class="code-top"><span class="code-label">terminal</span><button class="copy-btn" data-copy="c2m">複製</button></div>
-          <pre id="c2m">brew install ffmpeg</pre>
-        </div>
-      </div>
-      <div data-os="win" hidden>
-        <div class="code-block">
-          <div class="code-top"><span class="code-label">powershell</span><button class="copy-btn" data-copy="c2w">複製</button></div>
-          <pre id="c2w">winget install Gyan.FFmpeg</pre>
-        </div>
-        <p class="note">裝完一樣要<b>把終端機關掉重開</b>，不然會找不到 ffmpeg。</p>
-      </div>
-      <p class="note">輸入 <code>ffmpeg -version</code> 有版本號就是裝好了。</p>
-    </div>
-  </div>
-
-  <div class="step">
-    <div class="num">3</div>
-    <div class="step-body">
-      <h3>安裝 Whisper</h3>
-      <div data-os="mac">
-        <div class="code-block">
-          <div class="code-top"><span class="code-label">terminal</span><button class="copy-btn" data-copy="c3m">複製</button></div>
-          <pre id="c3m">python3 -m pip install -U openai-whisper</pre>
-        </div>
-      </div>
-      <div data-os="win" hidden>
-        <div class="code-block">
-          <div class="code-top"><span class="code-label">powershell</span><button class="copy-btn" data-copy="c3w">複製</button></div>
-          <pre id="c3w">python -m pip install -U openai-whisper</pre>
-        </div>
-      </div>
-      <p class="note">一大串 WARNING 可以忽略，看到 <code>Successfully installed</code> 或 <code>Requirement already satisfied</code> 就是好了。</p>
-    </div>
-  </div>
-
-  <div class="phase"><b>之後每次</b><span>每支影片重複</span></div>
-
-  <div class="step">
-    <div class="num">4</div>
-    <div class="step-body">
-      <h3>切到檔案所在的資料夾</h3>
-      <p data-os="mac">在 Finder 選取資料夾，按 <kbd>⌥ Option</kbd> + <kbd>⌘ Command</kbd> + <kbd>C</kbd> 拷貝路徑，貼到下面。</p>
-      <p data-os="win" hidden>在檔案總管選取資料夾，按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd>（或右鍵 →「複製路徑」），貼到下面。</p>
-      <div class="field">
-        <label for="folder-local">貼上資料夾路徑（直接貼影片檔的路徑也可以，檔名會自動填到第 5 步）</label>
-        <input id="folder-local" type="text" autocomplete="off" spellcheck="false">
-      </div>
-      <p class="ok" id="folder-ok" hidden></p>
-      <div class="code-block">
-        <div class="code-top"><span class="code-label">複製後貼進終端機</span><button class="copy-btn" data-copy="cmd-cd">複製</button></div>
-        <pre id="cmd-cd"></pre>
-      </div>
-      <p class="note">也可以打 <code>cd</code> 加一個空格，把資料夾拖進終端機視窗再按 Enter。不確定檔名就打 <code>ls</code> 列出來看。</p>
-    </div>
-  </div>
-
-  <div class="step">
-    <div class="num">5</div>
-    <div class="step-body">
-      <h3>執行</h3>
-      <div class="field">
-        <label for="fname-local">輸入檔名（含副檔名，大小寫、空格要一致）</label>
-        <input id="fname-local" type="text" value="123.mov" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="code-block">
-        <div class="code-top"><span class="code-label">複製後貼進終端機</span><button class="copy-btn" data-copy="cmd-local">複製</button></div>
-        <pre id="cmd-local"></pre>
-      </div>
-      <p class="note">第一次執行會下載模型（<code>medium.en</code> 約 1.5 GB），之後不用再下載。跑完 <code>.srt</code> 會出現在同一個資料夾。</p>
-      <div class="warn"><b>參數：</b><code>--word_timestamps</code> 和 <code>--condition_on_previous_text</code> 修正時間軸卡在整 2 秒的問題；<code>--max_line_width 42 --max_line_count 2</code> 控制每則字幕最多兩行、每行約 42 個字元。CPU 太慢可把 <code>medium.en</code> 改成 <code>small.en</code>。</div>
-    </div>
-  </div>
-
-  <div class="checklist">
-    <h2>常見問題</h2>
-    <ul>
-      <li><span><code>command not found: whisper</code> → 用上面 <code>python -m whisper</code> 開頭的寫法就不會出現</span></li>
-      <li><span><code>No module named whisper</code> → 安裝和執行用到不同的 Python，第 3 步請照上面的指令重裝一次</span></li>
-      <li><span>Mac 安裝時出現 <code>externally-managed-environment</code> → 在第 3 步指令最後加上 <code>--user --break-system-packages</code> 再跑一次</span></li>
-      <li><span>Windows 打 <code>python</code> 跳出 Microsoft Store 或沒反應 → 把指令開頭的 <code>python</code> 換成 <code>py</code></span></li>
-      <li><span><code>No such file or directory: 'ffmpeg'</code> → 第 2 步沒裝好，或裝完沒重開終端機</span></li>
-      <li><span>找不到檔案 → 檔名打錯，或沒先 <code>cd</code> 到那個資料夾</span></li>
-      <li><span>「FP16 is not supported on CPU」→ 只是提示，可忽略</span></li>
-      <li><span>專有名詞、人名認錯 → 正常，跑完人工校對一輪</span></li>
-      <li><span>影片裡中英夾雜 → <code>.en</code> 模型只會出英文，改用 <code>medium</code> 並拿掉 <code>--language English</code> 讓它自動判斷</span></li>
-    </ul>
-  </div>
-</section>
-
-</main>
+<div class="floatbar" id="floatbar">
+  <span id="selCount">已選 0 句</span>
+  <button class="btn btn-merge" id="mergeBtn">合併選取句子</button>
+  <button class="btn btn-clear" id="clearSelBtn">取消選取</button>
+</div>
 
 <script>
-(function(){
-  var FLAGS = ' --model medium.en --language English --output_format srt --word_timestamps True --condition_on_previous_text False --max_line_width 42 --max_line_count 2';
-  var MEDIA = /^(.*[\/\\])([^\/\\]+\.(mp4|mov|m4v|mkv|avi|webm|wmv|flv|mts|mp3|m4a|wav|aac|flac|ogg|opus))$/i;
-  var DEFAULT_DIR = { mac:'~/Movies', win:'~\\Videos' };
-  var state = { mode:'colab', os:'mac' };
-  var esc = function(s){ return s.replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); };
-  var store = {
-    get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
-    set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
-  };
-  var inColab = document.getElementById('fname-colab');
-  var inLocal = document.getElementById('fname-local');
-  var inDir = document.getElementById('folder-local');
-  var okMsg = document.getElementById('folder-ok');
+let cues = []; // {id, start, end, text}
+let videoEl = null;
 
-  // 用單引號包起來：zsh 和 PowerShell 都不會再解讀 ! $ ` 等符號
-  function quote(s){
-    if(/^[\w.\/\\:~-]+$/.test(s) && !/^-/.test(s)) return s;  // 沒有特殊字元就不用加引號，比較好讀
-    return state.os === 'win' ? "'" + s.replace(/'/g, "''") + "'"
-                              : "'" + s.replace(/'/g, "'\\''") + "'";
-  }
-  function base(name){ return name.replace(/\.[^.\/\\]+$/, ''); }
-  function fn(s){ return '<span class="fn">' + esc(s) + '</span>'; }
+function pad(n, len){ return String(n).padStart(len, '0'); }
 
-  // 把各種來源的路徑整理乾淨：去掉 cd、引號、file://、拖曳產生的跳脫字元
-  function cleanPath(raw){
-    var p = raw.trim().replace(/^cd\s+/i, '').trim();
-    if(/^file:\/\//i.test(p)){
-      try{ p = decodeURIComponent(p.replace(/^file:\/\//i, '')); }catch(e){}
-      if(/^\/[A-Za-z]:/.test(p)) p = p.slice(1).replace(/\//g, '\\');
-    }
-    if(/^(['"]).*\1$/.test(p)) p = p.slice(1, -1);
-    else if(state.os === 'mac') p = p.replace(/\\(.)/g, '$1');
-    if(p.length > 1) p = p.replace(/[\/\\]+$/, '');
-    return p;
-  }
+// 先換算成整數毫秒再拆，避免 0.9996 秒被四捨五入成「,1000」這種壞掉的時間碼
+function secToTimestamp(sec){
+  const total = Math.max(0, Math.round(sec*1000));
+  const h = Math.floor(total/3600000);
+  const m = Math.floor((total%3600000)/60000);
+  const s = Math.floor((total%60000)/1000);
+  const ms = total%1000;
+  return `${pad(h,2)}:${pad(m,2)}:${pad(s,2)},${pad(ms,3)}`;
+}
 
-  function cdTarget(){
-    var p = cleanPath(inDir.value) || DEFAULT_DIR[state.os];
-    var m = p.match(MEDIA);
-    if(m) p = m[1].length > 1 ? m[1].slice(0, -1) : m[1];
-    return p;
-  }
+// 毫秒前面用逗號或句點都接受（有些軟體輸出的是 00:00:01.500）
+function timestampToSec(ts){
+  const m = ts.trim().match(/(\d+):(\d{2}):(\d{2})[,.](\d{3})/);
+  if(!m) return 0;
+  return (+m[1])*3600 + (+m[2])*60 + (+m[3]) + (+m[4])/1000;
+}
 
-  function cdCommand(p){
-    // ~ 放在引號裡不會被展開，所以 Mac 要把 ~ 留在引號外面
-    if(state.os === 'mac' && /^~(\/|$)/.test(p)){
-      var rest = p.replace(/^~\/?/, '');
-      return 'cd ~' + (rest ? '/' + fn(quote(rest)) : '');
-    }
-    return 'cd ' + fn(quote(p));
-  }
+// strict check used before accepting a manually-typed timestamp; timestampToSec silently
+// returns 0 on a bad match, which previously let malformed input wipe out a cue's time.
+function isValidTimestampFormat(ts){
+  return /^\d+:\d{2}:\d{2}[,.]\d{3}$/.test(ts.trim());
+}
 
-  function localName(){ return inLocal.value.trim() || '你的檔名.mov'; }
-  function colabName(){ return (inColab.value.trim() || '你的檔名.mp3').replace(/"/g, ''); }
+// 合併文字：中文跟中文之間不加空格，英文單字之間才加
+function joinText(a, b){
+  if(!a) return b;
+  if(!b) return a;
+  const cjk = /[　-〿㐀-鿿豈-﫿＀-￯]/;
+  return cjk.test(a.slice(-1)) || cjk.test(b[0]) ? a + b : a + ' ' + b;
+}
 
-  function render(){
-    var cn = colabName(), cb = base(cn);
-    document.getElementById('cmd-colab').innerHTML =
-      '!pip install -q -U openai-whisper\n' +
-      '!whisper "' + fn(cn) + '"' + FLAGS;
-    document.getElementById('out-colab').innerHTML =
-      '<code>' + esc(cb) + '.srt</code>';
-
-    var py = state.os === 'mac' ? 'python3' : 'python';
-    var ln = localName();
-    inDir.placeholder = '例如 ' + DEFAULT_DIR[state.os];
-    document.getElementById('cmd-cd').innerHTML = cdCommand(cdTarget());
-    document.getElementById('cmd-local').innerHTML = py + ' -m whisper ' + fn(quote(ln)) + FLAGS;
-  }
-
-  function apply(){
-    document.querySelectorAll('[role=tablist]').forEach(function(list){
-      list.querySelectorAll('[role=tab]').forEach(function(b){
-        var on = b.dataset.setMode ? b.dataset.setMode === state.mode : b.dataset.os === state.os;
-        b.setAttribute('aria-selected', String(on));
-        b.tabIndex = on ? 0 : -1;
-      });
-    });
-    document.querySelectorAll('[data-mode]').forEach(function(el){ el.hidden = el.dataset.mode !== state.mode; });
-    document.querySelectorAll('main [data-os]:not([role=tab])').forEach(function(el){ el.hidden = el.dataset.os !== state.os; });
-    store.set('whisper-en-mode', state.mode);
-    store.set('whisper-en-os', state.os);
-    try{ history.replaceState(null, '', '#' + state.mode); }catch(e){}
-    render();
-  }
-
-  document.querySelectorAll('[data-set-mode]').forEach(function(b){
-    b.addEventListener('click', function(){ state.mode = b.dataset.setMode; apply(); });
-  });
-  document.querySelectorAll('.tab').forEach(function(t){
-    t.addEventListener('click', function(){ state.os = t.dataset.os; apply(); });
-  });
-  // 分頁可用左右方向鍵切換
-  document.querySelectorAll('[role=tablist]').forEach(function(list){
-    list.addEventListener('keydown', function(e){
-      if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      var tabs = Array.prototype.slice.call(list.querySelectorAll('[role=tab]'));
-      var i = tabs.indexOf(document.activeElement); if(i < 0) return;
-      var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-      next.click(); next.focus(); e.preventDefault();
+function parseSRT(text){
+  // 去掉 UTF-8 BOM：Windows 存的 SRT 開頭常有，沒去掉會讓第一句字幕整句消失
+  const blocks = text.replace(/^﻿/, '').replace(/\r/g,'').trim().split(/\n\s*\n/);
+  const result = [];
+  blocks.forEach(block=>{
+    const lines = block.split('\n').filter(l=>l.trim().length>0);
+    if(lines.length < 2) return;
+    let idx = 0;
+    // first line might be a number index
+    if(/^\d+$/.test(lines[0].trim())){ idx = 1; }
+    const timeLine = lines[idx];
+    if(!timeLine) return;
+    const tm = timeLine.match(/(\d+:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d+:\d{2}:\d{2}[,.]\d{3})/);
+    if(!tm) return;
+    // 保留原本的換行（雙行字幕匯出後仍是雙行）
+    const textLines = lines.slice(idx+1).map(l=>l.trim()).join('\n');
+    result.push({
+      id: cryptoId(),
+      start: timestampToSec(tm[1]),
+      end: timestampToSec(tm[2]),
+      text: textLines
     });
   });
+  return result.sort((a,b)=>a.start-b.start);
+}
 
-  var n1 = store.get('whisper-en-fname-colab'); if(n1) inColab.value = n1;
-  var n2 = store.get('whisper-en-fname-local') || store.get('whisper-en-fname'); if(n2) inLocal.value = n2;
-  var d = store.get('whisper-en-folder'); if(d) inDir.value = d;
-  inColab.addEventListener('input', function(){ render(); store.set('whisper-en-fname-colab', inColab.value); });
-  inLocal.addEventListener('input', function(){ render(); store.set('whisper-en-fname-local', inLocal.value); });
-  inDir.addEventListener('input', function(){
-    var m = cleanPath(inDir.value).match(MEDIA);
-    if(m){
-      inLocal.value = m[2];
-      store.set('whisper-en-fname-local', m[2]);
-      okMsg.textContent = '✓ 已把檔名「' + m[2] + '」填到第 5 步';
-      okMsg.hidden = false;
-    } else okMsg.hidden = true;
-    store.set('whisper-en-folder', inDir.value);
-    render();
-  });
+function cryptoId(){
+  return 'c'+Math.random().toString(36).slice(2,10);
+}
 
-  var hash = (location.hash || '').slice(1);
-  var m = store.get('whisper-en-mode'), o = store.get('whisper-en-os');
-  if(hash === 'colab' || hash === 'local') state.mode = hash;
-  else if(m === 'colab' || m === 'local') state.mode = m;
-  if(o === 'mac' || o === 'win') state.os = o;
-  else state.os = /Win/i.test(navigator.platform || navigator.userAgent) ? 'win' : 'mac';
-  apply();
+function buildSRT(){
+  return cues.map((c,i)=>{
+    // 文字裡的空行會讓 SRT 斷掉，匯出前拿掉；整句被刪空的就留一個空白，避免整份檔案錯位
+    const text = c.text.split('\n').map(l=>l.trim()).filter(Boolean).join('\n') || ' ';
+    return `${i+1}\n${secToTimestamp(c.start)} --> ${secToTimestamp(c.end)}\n${text}\n`;
+  }).join('\n');
+}
 
-  function flash(btn, label){
-    btn.textContent = label; btn.classList.add('copied');
-    setTimeout(function(){ btn.textContent = '複製'; btn.classList.remove('copied'); }, 1800);
+// ---------- 上一步／下一步 (undo / redo) ----------
+// 每次修改「之前」先存一份快照。連續打字（同一句、間隔 1.5 秒內）算同一步，
+// 不然每打一個字就要按一次上一步。
+const HISTORY_LIMIT = 300;
+let undoStack = [];
+let redoStack = [];
+let lastTextEdit = { id:null, t:0 };
+let dirty = false; // 有沒有尚未下載的修改
+const undoBtn = document.getElementById('undoBtn');
+const redoBtn = document.getElementById('redoBtn');
+const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+document.querySelectorAll('.kbd-undo').forEach(el=> el.textContent = IS_MAC ? '⌘Z' : 'Ctrl+Z');
+document.querySelectorAll('.kbd-redo').forEach(el=> el.textContent = IS_MAC ? '⇧⌘Z' : 'Ctrl+Y');
+
+function snapshot(){
+  return cues.map(c=>({id:c.id, start:c.start, end:c.end, text:c.text}));
+}
+
+function pushHistory(label){
+  undoStack.push({ cues:snapshot(), label });
+  if(undoStack.length > HISTORY_LIMIT) undoStack.shift();
+  redoStack = [];
+  lastTextEdit = { id:null, t:0 };
+  dirty = true;
+  updateHistoryButtons();
+}
+
+function pushTextHistory(id){
+  const now = Date.now();
+  if(lastTextEdit.id === id && now - lastTextEdit.t < 1500){
+    lastTextEdit.t = now;
+    return;
   }
-  document.querySelectorAll('.copy-btn').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      var pre = document.getElementById(btn.dataset.copy);
-      var fallback = function(){
-        var r = document.createRange(); r.selectNodeContents(pre);
-        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-        flash(btn, '已選取，請手動複製');
+  pushHistory('修改文字');
+  lastTextEdit = { id, t:now };
+}
+
+function resetHistory(){
+  undoStack = [];
+  redoStack = [];
+  lastTextEdit = { id:null, t:0 };
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons(){
+  undoBtn.disabled = undoStack.length === 0;
+  redoBtn.disabled = redoStack.length === 0;
+  undoBtn.title = undoStack.length ? `上一步：復原「${undoStack[undoStack.length-1].label}」` : '沒有可以復原的動作';
+  redoBtn.title = redoStack.length ? `下一步：重做「${redoStack[redoStack.length-1].label}」` : '沒有可以重做的動作';
+}
+
+function applySnapshot(arr){
+  cues = arr.map(c=>({...c}));
+  const ids = new Set(cues.map(c=>c.id));
+  selected.forEach(id=>{ if(!ids.has(id)) selected.delete(id); });
+  lastTextEdit = { id:null, t:0 };
+  dirty = true;
+  render();
+  autosave();
+  updateHistoryButtons();
+}
+
+function flashStatus(msg){
+  if(!autosaveStatusEl) return;
+  autosaveStatusEl.textContent = msg;
+}
+
+function undo(){
+  if(!undoStack.length) return;
+  const entry = undoStack.pop();
+  redoStack.push({ cues:snapshot(), label:entry.label });
+  applySnapshot(entry.cues);
+  flashStatus(`已復原：${entry.label}`);
+}
+
+function redo(){
+  if(!redoStack.length) return;
+  const entry = redoStack.pop();
+  undoStack.push({ cues:snapshot(), label:entry.label });
+  applySnapshot(entry.cues);
+  flashStatus(`已重做：${entry.label}`);
+}
+
+undoBtn.addEventListener('click', undo);
+redoBtn.addEventListener('click', redo);
+
+// 快捷鍵：在句子框裡打字時也用這套，跟按鈕結果一致
+document.addEventListener('keydown', (e)=>{
+  if(!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if(k === 'z' && !e.shiftKey){ e.preventDefault(); undo(); }
+  else if((k === 'z' && e.shiftKey) || k === 'y'){ e.preventDefault(); redo(); }
+});
+
+// ---------- crash recovery / autosave ----------
+// Saves the cue data (text + timings) to localStorage so that if the tab crashes,
+// is accidentally closed, or the page reloads, the user's edits aren't lost.
+// Note: the video file itself can't be persisted this way (blob URLs die with the
+// page), so only the SRT text/timing progress is recovered — the user re-attaches
+// the video after restoring.
+const AUTOSAVE_KEY = 'srtProofreadTool.autosave.v1';
+const autosaveStatusEl = document.getElementById('autosaveStatus');
+const recoverBanner = document.getElementById('recoverBanner');
+const recoverText = document.getElementById('recoverText');
+let autosaveTimer = null;
+let autosaveSupported = true;
+
+function localStorageAvailable(){
+  try{
+    const testKey = '__srt_tool_probe__';
+    localStorage.setItem(testKey, '1');
+    localStorage.removeItem(testKey);
+    return true;
+  }catch(err){
+    return false;
+  }
+}
+autosaveSupported = localStorageAvailable();
+
+function autosave(){
+  if(!autosaveSupported) return;
+  clearTimeout(autosaveTimer);
+  // debounce so fast typing doesn't hammer localStorage on every keystroke
+  autosaveTimer = setTimeout(()=>{
+    try{
+      const payload = {
+        cues: cues.map(c=>({id:c.id, start:c.start, end:c.end, text:c.text})),
+        savedAt: Date.now()
       };
-      try{ navigator.clipboard.writeText(pre.textContent).then(function(){ flash(btn, '已複製 ✓'); }, fallback); }
-      catch(e){ fallback(); }
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
+      if(autosaveStatusEl){
+        autosaveStatusEl.textContent = cues.length ? `已自動儲存 ${new Date().toLocaleTimeString('zh-TW',{hour12:false})}` : '';
+      }
+    }catch(err){
+      // e.g. quota exceeded — fail silently, editing still works, just without the safety net
+      autosaveSupported = false;
+      if(autosaveStatusEl) autosaveStatusEl.textContent = '自動儲存空間不足，本次編輯不會有崩潰救援';
+    }
+  }, 500);
+}
+
+function clearAutosave(){
+  if(!autosaveSupported) return;
+  try{ localStorage.removeItem(AUTOSAVE_KEY); }catch(err){}
+  if(autosaveStatusEl) autosaveStatusEl.textContent = '';
+}
+
+function checkForRecoverableSession(){
+  if(!autosaveSupported) return;
+  let raw;
+  try{ raw = localStorage.getItem(AUTOSAVE_KEY); }catch(err){ return; }
+  if(!raw) return;
+  let saved;
+  try{ saved = JSON.parse(raw); }catch(err){ return; }
+  if(!saved || !Array.isArray(saved.cues) || saved.cues.length === 0) return;
+
+  const when = saved.savedAt ? new Date(saved.savedAt).toLocaleString('zh-TW',{hour12:false}) : '未知時間';
+  recoverText.textContent = `偵測到尚未完成的編輯紀錄（共 ${saved.cues.length} 句，儲存於 ${when}）。要繼續上次的進度嗎？`;
+  recoverBanner.classList.add('show');
+
+  document.getElementById('rbRestoreBtn').addEventListener('click', ()=>{
+    cues = saved.cues.map(c=>({id:c.id, start:c.start, end:c.end, text:c.text}));
+    selected.clear();
+    resetHistory();
+    dirty = true;
+    recoverBanner.classList.remove('show');
+    render();
+    autosave();
+  }, {once:true});
+
+  document.getElementById('rbDiscardBtn').addEventListener('click', ()=>{
+    clearAutosave();
+    recoverBanner.classList.remove('show');
+  }, {once:true});
+}
+
+// warn before an accidental tab close/refresh if there's unsaved-to-file work in progress
+// （已經下載過、之後沒再修改就不再跳警告）
+window.addEventListener('beforeunload', (e)=>{
+  if(cues.length > 0 && dirty){
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// ---------- rendering ----------
+const listEl = document.getElementById('list');
+const countLabel = document.getElementById('countLabel');
+const floatbar = document.getElementById('floatbar');
+const selCountEl = document.getElementById('selCount');
+const exportBtn = document.getElementById('exportBtn');
+
+let selected = new Set();
+
+// ---- virtual scroll state ----
+const ROW_HEIGHT_DEFAULT = 92; // first-guess height before we measure real rows
+const OVERSCAN = 8;            // extra rows rendered above/below viewport
+let rowHeights = new Map();    // id -> measured pixel height
+let lastOffsets = [];          // cumulative top offset per row, refreshed each renderVisibleRows()
+let scrollRAFPending = false;
+
+function getRowHeight(id){ return rowHeights.get(id) || ROW_HEIGHT_DEFAULT; }
+
+function computeOffsets(){
+  const offsets = new Array(cues.length + 1);
+  offsets[0] = 0;
+  for(let i=0;i<cues.length;i++) offsets[i+1] = offsets[i] + getRowHeight(cues[i].id);
+  return offsets;
+}
+
+function findRowIndexAtOffset(offsets, target){
+  let lo = 0, hi = cues.length;
+  while(lo < hi){
+    const mid = (lo + hi) >> 1;
+    if(offsets[mid+1] <= target) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+}
+
+function rowTemplate(c, i){
+  const isPlaying = currentPlayingId === c.id;
+
+  return `
+    <div class="row ${isPlaying?'playing':''}" data-id="${c.id}">
+      <input type="checkbox" class="row-select" data-id="${c.id}" ${selected.has(c.id)?'checked':''}>
+      <div class="row-main">
+        <div class="row-top">
+          <span class="idx">${i+1}</span>
+          <input class="time-input start-input" data-id="${c.id}" value="${secToTimestamp(c.start)}">
+          <span class="arrow">→</span>
+          <input class="time-input end-input" data-id="${c.id}" value="${secToTimestamp(c.end)}">
+          <button class="jump-btn" data-id="${c.id}">▶ 跳轉</button>
+        </div>
+        <textarea data-id="${c.id}" rows="1">${escapeHtml(c.text)}</textarea>
+      </div>
+      <div class="row-actions">
+        <button class="mini-btn split-btn" data-id="${c.id}" title="在目前播放時間拆分">✂</button>
+        <button class="mini-btn danger del-btn" data-id="${c.id}" title="刪除">✕</button>
+      </div>
+    </div>`;
+}
+
+// renders ONLY the rows currently scrolled into view (plus overscan) — cheap regardless of
+// total cue count, since DOM node count is capped to roughly viewport-height / row-height.
+let lastRangeKey = '';
+
+// force=false（捲動時）：可見範圍沒變就不重畫，避免打字到一半游標不見
+function renderVisibleRows(force){
+  if(cues.length === 0){
+    listEl.innerHTML = '<div class="empty-state">上傳 SRT 檔案後，字幕會顯示在這裡</div>';
+    rowMap = new Map();
+    lastRangeKey = '';
+    return;
+  }
+
+  const offsets = computeOffsets();
+  lastOffsets = offsets;
+  const totalHeight = offsets[cues.length];
+  const scrollTop = listEl.scrollTop;
+  const viewportHeight = listEl.clientHeight || 600;
+
+  let startIdx = Math.max(0, findRowIndexAtOffset(offsets, scrollTop) - OVERSCAN);
+  let endIdx = Math.min(cues.length - 1, findRowIndexAtOffset(offsets, scrollTop + viewportHeight) + OVERSCAN);
+
+  const rangeKey = `${startIdx}-${endIdx}-${cues.length}`;
+  if(!force && rangeKey === lastRangeKey) return;
+  lastRangeKey = rangeKey;
+
+  // 記住目前正在編輯的欄位和游標位置，重畫後放回去
+  const ae = document.activeElement;
+  let focusInfo = null;
+  if(ae && listEl.contains(ae) && ae.dataset.id){
+    const sel = ae.tagName === 'TEXTAREA' ? 'textarea'
+      : ae.classList.contains('start-input') ? '.start-input'
+      : ae.classList.contains('end-input') ? '.end-input'
+      : ae.classList.contains('row-select') ? '.row-select' : null;
+    if(sel){
+      let s = null, en = null;
+      try{ s = ae.selectionStart; en = ae.selectionEnd; }catch(err){}
+      focusInfo = { id:ae.dataset.id, sel, s, en };
+    }
+  }
+
+  let html = `<div style="height:${offsets[startIdx]}px"></div>`;
+  for(let i=startIdx; i<=endIdx; i++){
+    html += rowTemplate(cues[i], i);
+  }
+  html += `<div style="height:${totalHeight - offsets[endIdx+1]}px"></div>`;
+  listEl.innerHTML = html;
+
+  // 先把文字框撐到實際高度，再量每一列的高度（原本順序相反，量到的是撐開前的高度）
+  bindRowInteractions();
+
+  rowMap = new Map();
+  listEl.querySelectorAll('.row').forEach(row=>{
+    const id = row.dataset.id;
+    rowMap.set(id, row);
+    rowHeights.set(id, row.getBoundingClientRect().height);
+  });
+
+  if(focusInfo){
+    const el = listEl.querySelector(`${focusInfo.sel}[data-id="${focusInfo.id}"]`);
+    if(el){
+      el.focus({preventScroll:true});
+      if(focusInfo.s != null && typeof el.setSelectionRange === 'function'){
+        const len = el.value.length;
+        try{ el.setSelectionRange(Math.min(focusInfo.s,len), Math.min(focusInfo.en,len)); }catch(err){}
+      }
+    }
+  }
+}
+
+function bindRowInteractions(){
+  listEl.querySelectorAll('textarea').forEach(ta=>{
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  });
+}
+
+listEl.addEventListener('scroll', ()=>{
+  if(scrollRAFPending) return;
+  scrollRAFPending = true;
+  requestAnimationFrame(()=>{
+    renderVisibleRows();
+    scrollRAFPending = false;
+  });
+});
+
+function render(){
+  if(cues.length === 0){
+    listEl.innerHTML = '<div class="empty-state">上傳 SRT 檔案後，字幕會顯示在這裡</div>';
+    countLabel.textContent = '0 句';
+    exportBtn.disabled = true;
+    rowMap = new Map();
+    currentPlayingId = null;
+    return;
+  }
+  exportBtn.disabled = false;
+  countLabel.textContent = cues.length + ' 句';
+
+  currentPlayingId = null; // force re-check against fresh state
+  renderVisibleRows(true);
+  updateFloatbar();
+  renderTimeline();
+  if(videoEl) highlightPlaying(true);
+}
+
+function escapeHtml(s){
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function autoGrow(){
+  document.querySelectorAll('textarea').forEach(t=>{
+    t.style.height = 'auto';
+    t.style.height = (t.scrollHeight) + 'px';
+  });
+}
+
+function updateFloatbar(){
+  if(selected.size >= 2){
+    floatbar.classList.add('show');
+    selCountEl.textContent = `已選 ${selected.size} 句`;
+  } else {
+    floatbar.classList.remove('show');
+  }
+}
+
+// ---------- timeline (follows playback, like an editor) ----------
+const timelineTrack = document.getElementById('timelineTrack');
+const timelineWrap = document.getElementById('timelineWrap');
+const timelineScroll = document.getElementById('timelineScroll');
+const timelinePlayhead = document.getElementById('timelinePlayhead');
+const tlZoomEl = document.getElementById('tlZoom');
+
+const PX_PER_SEC = 60; // zoom level: 60px = 1 second
+let isDraggingTimeline = false;
+
+function getTotalDuration(){
+  if(videoEl && videoEl.duration && !isNaN(videoEl.duration)) return videoEl.duration;
+  if(cues.length) return Math.max(...cues.map(c=>c.end));
+  return 0;
+}
+
+function renderTimeline(){
+  const total = getTotalDuration();
+  if(!total || cues.length === 0){
+    timelineTrack.innerHTML = '';
+    tlZoomEl.textContent = '';
+    return;
+  }
+  tlZoomEl.textContent = `共 ${secToTimestamp(total).slice(0,8)}`;
+
+  let html = '';
+  let cursor = 0;
+  cues.forEach((c, i)=>{
+    if(c.start > cursor + 0.03){
+      const gapW = (c.start - cursor) * PX_PER_SEC;
+      html += `<div class="tl-gap" style="width:${gapW}px"></div>`;
+    }
+    const w = Math.max((c.end - c.start) * PX_PER_SEC, 4);
+    const showLabel = w > 36;
+    html += `<div class="tl-seg" data-id="${c.id}" style="width:${w}px" title="${escapeHtml(c.text)}">${showLabel?`<span class="tl-seg-label">${i+1}. ${escapeHtml(c.text.slice(0,14))}</span>`:''}</div>`;
+    cursor = c.end;
+  });
+  timelineTrack.innerHTML = html;
+  segMap = new Map();
+  timelineTrack.querySelectorAll('.tl-seg').forEach(seg=> segMap.set(seg.dataset.id, seg));
+  activeSegId = null;
+  updateTimelineState();
+  updateTimelineSelection();
+}
+
+let segMap = new Map(); // id -> seg element
+let activeSegId = null;
+
+let displayedTime = 0; // 時間軸目前畫在中間的時間點，拖曳換算要用它
+
+function updateTimelineState(){
+  const t = videoEl ? videoEl.currentTime : 0;
+  displayedTime = t;
+  const wrapWidth = timelineWrap.clientWidth;
+  // pan the track so current time sits under the fixed center playhead
+  const offset = (wrapWidth/2) - (t * PX_PER_SEC);
+  timelineScroll.style.transform = `translateX(${offset}px)`;
+
+  let found = null;
+  for(let i=0;i<cues.length;i++){
+    const c = cues[i];
+    if(videoEl && t >= c.start && t <= c.end){ found = c.id; break; }
+  }
+  if(found !== activeSegId){
+    if(activeSegId){ const prev = segMap.get(activeSegId); if(prev) prev.classList.remove('active'); }
+    activeSegId = found;
+    if(found){ const cur = segMap.get(found); if(cur) cur.classList.add('active'); }
+  }
+}
+
+// re-sync the 'selected' highlight on timeline segments (call only when selection changes)
+function updateTimelineSelection(){
+  segMap.forEach((seg, id)=> seg.classList.toggle('selected', selected.has(id)));
+}
+
+// click or drag on the timeline to scrub
+// 原本拖曳時每次都用「當下的 currentTime + 與中心的距離」，影片一跳，下一次又再加一次，
+// 拖著不動也會一路往後衝。改成記住按下時的點，之後只算滑鼠移動了多少。
+let dragAnchor = null; // { x, time }
+
+function seekTo(t){
+  const total = getTotalDuration();
+  if(!total || !videoEl) return;
+  videoEl.currentTime = Math.max(0, Math.min(total, t));
+}
+
+timelineWrap.addEventListener('mousedown', (e)=>{
+  if(!videoEl || !getTotalDuration()) return;
+  e.preventDefault();
+  const rect = timelineWrap.getBoundingClientRect();
+  const clicked = displayedTime + (e.clientX - (rect.left + rect.width/2)) / PX_PER_SEC;
+  isDraggingTimeline = true;
+  dragAnchor = { x:e.clientX, time:clicked };
+  seekTo(clicked);
+});
+window.addEventListener('mousemove', (e)=>{
+  if(!isDraggingTimeline || !dragAnchor) return;
+  seekTo(dragAnchor.time + (e.clientX - dragAnchor.x) / PX_PER_SEC);
+});
+window.addEventListener('mouseup', ()=>{
+  isDraggingTimeline = false;
+  dragAnchor = null;
+});
+window.addEventListener('resize', ()=>{ updateTimelineState(); });
+
+// ---------- events ----------
+listEl.addEventListener('input', (e)=>{
+  const id = e.target.dataset.id;
+  if(!id) return;
+  const cue = cues.find(c=>c.id===id);
+  if(!cue) return;
+
+  if(e.target.tagName === 'TEXTAREA'){
+    pushTextHistory(id);
+    cue.text = e.target.value;
+    autoGrow();
+    const row = e.target.closest('.row');
+    if(row) rowHeights.set(id, row.getBoundingClientRect().height);
+    autosave();
+  } else if(e.target.classList.contains('start-input')){
+    // live typing, don't reparse yet
+  } else if(e.target.classList.contains('end-input')){
+    // live typing
+  }
+});
+
+listEl.addEventListener('change', (e)=>{
+  const id = e.target.dataset.id;
+  if(!id) return;
+  const cue = cues.find(c=>c.id===id);
+  if(!cue) return;
+
+  if(e.target.classList.contains('row-select')){
+    if(e.target.checked) selected.add(id); else selected.delete(id);
+    updateFloatbar();
+    updateTimelineSelection();
+    return;
+  }
+  if(e.target.classList.contains('start-input')){
+    if(!isValidTimestampFormat(e.target.value)){
+      alert('時間格式錯誤，請使用「時:分:秒,毫秒」格式，例如 00:01:23,450');
+      e.target.value = secToTimestamp(cue.start); // revert to last known-good value
+      return;
+    }
+    const newStart = timestampToSec(e.target.value);
+    if(newStart >= cue.end){
+      alert('開始時間必須早於結束時間');
+      e.target.value = secToTimestamp(cue.start);
+      return;
+    }
+    if(Math.abs(newStart - cue.start) < 0.0005){ e.target.value = secToTimestamp(cue.start); return; }
+    pushHistory('修改開始時間');
+    cue.start = newStart;
+    cues.sort((a,b)=>a.start-b.start);
+    render();
+    autosave();
+  }
+  if(e.target.classList.contains('end-input')){
+    if(!isValidTimestampFormat(e.target.value)){
+      alert('時間格式錯誤，請使用「時:分:秒,毫秒」格式，例如 00:01:23,450');
+      e.target.value = secToTimestamp(cue.end);
+      return;
+    }
+    const newEnd = timestampToSec(e.target.value);
+    if(newEnd <= cue.start){
+      alert('結束時間必須晚於開始時間');
+      e.target.value = secToTimestamp(cue.end);
+      return;
+    }
+    if(Math.abs(newEnd - cue.end) < 0.0005){ e.target.value = secToTimestamp(cue.end); return; }
+    pushHistory('修改結束時間');
+    cue.end = newEnd;
+    render();
+    autosave();
+  }
+});
+
+listEl.addEventListener('click', (e)=>{
+  const id = e.target.dataset.id || e.target.closest('[data-id]')?.dataset.id;
+  if(!id) return;
+
+  if(e.target.classList.contains('jump-btn')){
+    const cue = cues.find(c=>c.id===id);
+    if(videoEl && cue){
+      videoEl.currentTime = cue.start;
+      videoEl.play();
+    }
+  }
+  if(e.target.classList.contains('split-btn')){
+    splitCue(id);
+    return;
+  }
+  if(e.target.classList.contains('del-btn')){
+    const n = cues.findIndex(c=>c.id===id) + 1;
+    pushHistory(`刪除第 ${n} 句`);
+    cues = cues.filter(c=>c.id!==id);
+    selected.delete(id);
+    render();
+    autosave();
+  }
+});
+
+// Splits one cue into two at a chosen timecode, like Premiere's SRT split:
+// - if the video is currently paused/playing inside this cue's range, that playhead
+//   position is used as the split point (mirrors the "play, pause, split" Premiere workflow)
+// - otherwise the user is prompted to type a timecode within the cue's range
+// Matching Premiere's actual behavior: the full original text is duplicated into BOTH
+// halves (not divided by character proportion) — the user then deletes the part that
+// doesn't belong in each half. This avoids a proportional-split guess landing mid-word/phrase.
+function splitCue(id){
+  const idx = cues.findIndex(c=>c.id===id);
+  if(idx === -1) return;
+  const cue = cues[idx];
+  const duration = cue.end - cue.start;
+  if(duration <= 0.05){
+    alert('這句字幕時間太短，無法拆分');
+    return;
+  }
+
+  let splitTime = null;
+  if(videoEl && videoEl.currentTime > cue.start + 0.02 && videoEl.currentTime < cue.end - 0.02){
+    splitTime = videoEl.currentTime;
+  } else {
+    const midpoint = secToTimestamp(cue.start + duration/2);
+    const input = prompt(`請輸入拆分的時間點（需介於 ${secToTimestamp(cue.start)} 與 ${secToTimestamp(cue.end)} 之間）：`, midpoint);
+    if(input === null) return; // user cancelled
+    if(!isValidTimestampFormat(input)){
+      alert('時間格式錯誤，請使用「時:分:秒,毫秒」格式，例如 00:03:00,900');
+      return;
+    }
+    const t = timestampToSec(input);
+    if(t <= cue.start || t >= cue.end){
+      alert('拆分時間點必須落在這句字幕的時間範圍之內');
+      return;
+    }
+    splitTime = t;
+  }
+
+  const cueA = { id: cryptoId(), start: cue.start, end: splitTime, text: cue.text };
+  const cueB = { id: cryptoId(), start: splitTime, end: cue.end, text: cue.text };
+
+  pushHistory(`拆分第 ${idx+1} 句`);
+  cues.splice(idx, 1, cueA, cueB);
+  selected.delete(id);
+  render();
+  autosave();
+
+  // focus the first half's textarea so the user can immediately start trimming it
+  requestAnimationFrame(()=>{
+    const ta = listEl.querySelector(`textarea[data-id="${cueA.id}"]`);
+    if(ta){ ta.focus(); ta.select(); }
+  });
+}
+
+document.getElementById('mergeBtn').addEventListener('click', ()=>{
+  const ids = cues.map(c=>c.id).filter(id=>selected.has(id));
+  if(ids.length < 2) return;
+
+  const selectedCues = cues.filter(c=>selected.has(c.id)).sort((a,b)=>a.start-b.start);
+  const minIdx = Math.min(...selectedCues.map(c=>cues.indexOf(c)));
+  const maxIdx = Math.max(...selectedCues.map(c=>cues.indexOf(c)));
+
+  // check contiguous selection — if unselected cues sit between the chosen ones, the merged
+  // span will swallow their time range too, so confirm with the user first.
+  const spanSize = maxIdx - minIdx + 1;
+  if(spanSize > selectedCues.length){
+    const proceed = confirm('選取的句子之間還夾著其他未選取的字幕，合併後時間範圍會涵蓋它們（但不會刪除它們的文字）。確定要繼續合併嗎？');
+    if(!proceed) return;
+  }
+
+  pushHistory(`合併 ${selectedCues.length} 句`);
+  const mergedText = selectedCues.map(c=>c.text).reduce(joinText, '');
+  const mergedStart = Math.min(...selectedCues.map(c=>c.start));
+  const mergedEnd = Math.max(...selectedCues.map(c=>c.end));
+
+  const newCue = { id: cryptoId(), start: mergedStart, end: mergedEnd, text: mergedText };
+
+  // remove all selected, insert merged at position of the earliest one
+  cues = cues.filter(c=>!selected.has(c.id));
+  // find insertion index based on start time
+  let insertAt = cues.findIndex(c=>c.start > mergedStart);
+  if(insertAt === -1) insertAt = cues.length;
+  cues.splice(insertAt, 0, newCue);
+
+  selected.clear();
+  render();
+  autosave();
+});
+
+document.getElementById('clearSelBtn').addEventListener('click', ()=>{
+  selected.clear();
+  render();
+});
+
+// ---------- video upload ----------
+const videoInput = document.getElementById('videoInput');
+const videoWrap = document.getElementById('videoWrap');
+const videoBtn = document.getElementById('videoBtn');
+const curTimeEl = document.getElementById('curTime');
+let currentVideoUrl = null;
+
+videoInput.addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  if(currentVideoUrl){
+    URL.revokeObjectURL(currentVideoUrl); // release the previous video's memory before swapping in a new one
+  }
+  const url = URL.createObjectURL(file);
+  currentVideoUrl = url;
+  videoWrap.innerHTML = `<video id="player" controls src="${url}"></video>`;
+  videoEl = document.getElementById('player');
+  videoBtn.classList.add('loaded');
+  videoBtn.childNodes[0].textContent = '✓ ' + file.name.slice(0,16);
+
+  let tuPending = false;
+  videoEl.addEventListener('timeupdate', ()=>{
+    if(tuPending) return;
+    tuPending = true;
+    requestAnimationFrame(()=>{
+      curTimeEl.textContent = secToTimestamp(videoEl.currentTime);
+      highlightPlaying();
+      updateTimelineState();
+      tuPending = false;
     });
   });
-})();
-</script>
+  videoEl.addEventListener('loadedmetadata', ()=>{
+    renderTimeline();
+  });
 
-</body></html>
+  // timeupdate 一秒只有約 4 次，時間軸會一格一格跳；播放時改用每個畫面更新，比較順
+  let rafId = null;
+  const tick = ()=>{
+    updateTimelineState();
+    curTimeEl.textContent = secToTimestamp(videoEl.currentTime);
+    rafId = videoEl.paused ? null : requestAnimationFrame(tick);
+  };
+  videoEl.addEventListener('play', ()=>{ if(!rafId) rafId = requestAnimationFrame(tick); });
+  videoEl.addEventListener('seeked', ()=>{
+    curTimeEl.textContent = secToTimestamp(videoEl.currentTime);
+    highlightPlaying();
+    updateTimelineState();
+  });
+
+  e.target.value = ''; // 讓同一個檔案可以再選一次
+});
+
+let rowMap = new Map(); // id -> row element
+let currentPlayingId = null;
+
+// 正在句子框或時間欄位打字時，不要自動把清單捲走
+function isEditingInList(){
+  const ae = document.activeElement;
+  return !!ae && listEl.contains(ae) && (ae.tagName === 'TEXTAREA' || ae.classList.contains('time-input'));
+}
+
+function highlightPlaying(noScroll){
+  if(!videoEl || cues.length === 0) return;
+  noScroll = noScroll === true || isDraggingTimeline || isEditingInList();
+  const t = videoEl.currentTime;
+
+  let found = null;
+  for(let i=0;i<cues.length;i++){
+    const c = cues[i];
+    if(t >= c.start && t <= c.end){ found = c.id; break; }
+  }
+
+  if(found === currentPlayingId) return; // nothing changed, skip all DOM work
+
+  if(currentPlayingId){
+    const prevRow = rowMap.get(currentPlayingId);
+    if(prevRow) prevRow.classList.remove('playing');
+  }
+  currentPlayingId = found;
+  if(!found) return;
+
+  const row = rowMap.get(found);
+  if(row){
+    row.classList.add('playing');
+    if(!noScroll){
+      const listRect = listEl.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const isOutOfView = rowRect.top < listRect.top || rowRect.bottom > listRect.bottom;
+      if(isOutOfView) row.scrollIntoView({block:'center', behavior:'smooth'});
+    }
+  } else if(!noScroll && lastOffsets.length){
+    // the playing row isn't currently rendered (virtual-scrolled out of view) —
+    // jump the scroll container straight to it; the scroll handler will render it next frame.
+    const idx = cues.findIndex(c=>c.id===found);
+    if(idx !== -1){
+      const rowTop = lastOffsets[idx];
+      const rowH = getRowHeight(found);
+      const target = rowTop - (listEl.clientHeight/2) + (rowH/2);
+      listEl.scrollTop = Math.max(0, target);
+    }
+  }
+}
+
+// ---------- srt upload ----------
+const srtInput = document.getElementById('srtInput');
+const srtBtn = document.getElementById('srtBtn');
+
+srtInput.addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    const parsed = parseSRT(ev.target.result);
+    if(parsed.length === 0){
+      alert('這個檔案讀不到任何字幕，請確認是 SRT 格式。');
+      return;
+    }
+    // 換檔也能按上一步回到前一份；第一次上傳就從乾淨的紀錄開始
+    if(cues.length){ pushHistory('上傳新的 SRT'); } else { resetHistory(); }
+    cues = parsed;
+    dirty = false;
+    srtBaseName = file.name.replace(/\.srt$/i, '');
+    selected.clear();
+    srtBtn.classList.add('loaded');
+    srtBtn.childNodes[0].textContent = '✓ ' + file.name.slice(0,16);
+    recoverBanner.classList.remove('show'); // a fresh upload supersedes any old recovery offer
+    render();
+    autosave();
+  };
+  reader.readAsText(file, 'UTF-8');
+  e.target.value = '';
+});
+
+// ---------- export ----------
+let srtBaseName = '';
+exportBtn.addEventListener('click', ()=>{
+  const content = buildSRT();
+  const blob = new Blob([content], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (srtBaseName ? srtBaseName + '_校正' : '校正後字幕') + '.srt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // 立刻釋放網址，部分瀏覽器會下載失敗，延後一點再放
+  setTimeout(()=> URL.revokeObjectURL(url), 1000);
+  dirty = false;
+});
+
+// ---------- init ----------
+checkForRecoverableSession();
+</script>
+</body>
+</html>
